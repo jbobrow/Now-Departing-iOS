@@ -106,7 +106,7 @@ struct DashboardLinesSection: View {
                 Spacer(minLength: 0)
             }
 
-            RouteMapView(stations: stations, color: selectedLine.bg_color, here: here)
+            RouteMapView(runs: LineMaps.runs(for: selectedLineId, stations: stations), color: selectedLine.bg_color, here: here)
                 .frame(height: mapHeight)
                 .accessibilityLabel("Map of the \(selectedLine.label) line")
         }
@@ -142,72 +142,94 @@ struct DashboardLinesSection: View {
 
 // MARK: - Route map
 
-/// A line drawn from its stations' real positions, squeezed to fit the card, with
-/// the station closest to the person ringed. Lines with branches draw as one run
-/// until the branch data lands.
+/// A line drawn from its stations' real positions, squeezed to fit the card, each
+/// branch its own run, with the station closest to the person ringed.
 struct RouteMapView: View {
-    let stations: [Station]
+    /// The line as runs of stations, one per branch (see `LineMaps`)
+    let runs: [[Station]]
     let color: Color
     let here: Station?
 
     var body: some View {
         Canvas { context, size in
-            let placed = Self.place(stations, in: size, inset: 18)
-            guard placed.count > 1 else { return }
+            let points = Self.place(runs.flatMap { $0 }, in: size, inset: 18)
+            guard points.count > 1 else { return }
 
-            var line = Path()
-            line.addLines(placed.map(\.point))
-            context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+            for run in runs {
+                let runPoints = run.compactMap { points[Self.key($0)] }
+                guard runPoints.count > 1 else { continue }
+                var path = Path()
+                path.addLines(runPoints)
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+            }
 
-            for stop in placed {
-                let isHere = stop.station.id == here?.id
+            let hereKey = here.map(Self.key)
+            for (key, point) in points {
+                let isHere = key == hereKey
                 let radius: CGFloat = isHere ? 8 : 3
-                let dot = Path(ellipseIn: CGRect(x: stop.point.x - radius, y: stop.point.y - radius, width: radius * 2, height: radius * 2))
+                let dot = Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
                 context.fill(dot, with: .color(.white))
                 if isHere {
                     context.stroke(dot, with: .color(color), lineWidth: 3)
                 }
             }
 
-            // Name the ends and the station closest to the person
-            var named = [placed[0], placed[placed.count - 1]]
-            if let here, let stop = placed.first(where: { $0.station.id == here.id }) {
-                named.append(stop)
+            // Name the line's ends and the station closest to the person
+            var named = Self.ends(of: runs)
+            if let here, let hereKey, points[hereKey] != nil, !named.contains(where: { Self.key($0) == hereKey }) {
+                named.append(here)
             }
-            for stop in named {
-                let isHere = stop.station.id == here?.id
-                let label = Text(stop.station.display)
+            for station in named {
+                guard let point = points[Self.key(station)] else { continue }
+                let isHere = Self.key(station) == hereKey
+                let label = Text(station.display)
                     .font(isHere ? DashboardStyle.bold(13) : DashboardStyle.regular(12))
                     .foregroundColor(isHere ? .white : DashboardStyle.secondary)
-                let onRight = stop.point.x < size.width * 0.6
+                let onRight = point.x < size.width * 0.6
                 context.draw(
                     label,
-                    at: CGPoint(x: stop.point.x + (onRight ? 12 : -12), y: stop.point.y),
+                    at: CGPoint(x: point.x + (onRight ? 12 : -12), y: point.y),
                     anchor: onRight ? .leading : .trailing
                 )
             }
         }
     }
 
-    private struct PlacedStop {
-        let station: Station
-        let point: CGPoint
+    /// Stations at the end of a run that no other run continues from: where trains
+    /// start and finish.
+    private static func ends(of runs: [[Station]]) -> [Station] {
+        var count: [String: Int] = [:]
+        var tips: [Station] = []
+        for run in runs {
+            for station in [run.first, run.last].compactMap({ $0 }) {
+                count[key(station), default: 0] += 1
+                tips.append(station)
+            }
+        }
+        var seen = Set<String>()
+        return tips.filter { count[key($0)] == 1 && seen.insert(key($0)).inserted }
     }
 
-    /// Projects latitude and longitude onto the card, keeping the line's shape.
-    private static func place(_ stations: [Station], in size: CGSize, inset: CGFloat) -> [PlacedStop] {
-        var located: [(station: Station, x: Double, y: Double)] = []
+    /// Stations are told apart by stop, not name: the 5 has two Gun Hill Roads.
+    private static func key(_ station: Station) -> String {
+        station.gtfsStopId ?? station.id
+    }
+
+    /// Projects latitude and longitude onto the card, keeping the line's shape. Keyed
+    /// by stop.
+    private static func place(_ stations: [Station], in size: CGSize, inset: CGFloat) -> [String: CGPoint] {
+        var located: [(id: String, x: Double, y: Double)] = []
         for station in stations {
             guard let lat = station.latitude, let lon = station.longitude else { continue }
-            located.append((station: station, x: lon, y: lat))
+            located.append((id: key(station), x: lon, y: lat))
         }
-        guard let first = located.first else { return [] }
+        guard let first = located.first else { return [:] }
 
         // Degrees of longitude are shorter than degrees of latitude this far north
         let squeeze = cos(first.y * Double.pi / 180)
         let xs = located.map { $0.x * squeeze }
         let ys = located.map { $0.y }
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return [] }
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return [:] }
 
         let spanX = max(maxX - minX, 0.0001)
         let spanY = max(maxY - minY, 0.0001)
@@ -218,14 +240,13 @@ struct RouteMapView: View {
         let offsetX = margin + (width - spanX * scale) / 2
         let offsetY = margin + (height - spanY * scale) / 2
 
-        return located.map { stop in
-            PlacedStop(
-                station: stop.station,
-                point: CGPoint(
-                    x: offsetX + (stop.x * squeeze - minX) * scale,
-                    y: offsetY + (maxY - stop.y) * scale
-                )
+        var points: [String: CGPoint] = [:]
+        for stop in located {
+            points[stop.id] = CGPoint(
+                x: offsetX + (stop.x * squeeze - minX) * scale,
+                y: offsetY + (maxY - stop.y) * scale
             )
         }
+        return points
     }
 }
