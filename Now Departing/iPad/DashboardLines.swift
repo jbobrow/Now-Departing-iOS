@@ -76,7 +76,7 @@ struct DashboardLinesSection: View {
         }
         .onReceive(timer) { now = $0 }
         .sheet(isPresented: $showAbout) {
-            AboutView(app: .nowDeparting) { EmptyView() }
+            AboutSheet()
                 .presentationCornerRadius(22)
                 .presentationBackground(.regularMaterial)
         }
