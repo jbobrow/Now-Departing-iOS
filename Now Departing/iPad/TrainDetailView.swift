@@ -301,9 +301,11 @@ struct TrainDetailView: View {
             let pick = options.max { a, b in
                 Self.reach(from: a, direction: direction, runs: runs, hits: coming) < Self.reach(from: b, direction: direction, runs: runs, hits: coming)
             } ?? options[0]
-            result.append(pick)
             current = LineMapCanvas.key(pick)
             visited.insert(current)
+            // Walk through stops the line skips at this hour, like an express's
+            // late-night locals, without listing them
+            if pick.isScheduled() { result.append(pick) }
         }
         return result
     }

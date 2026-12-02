@@ -37,12 +37,6 @@ struct StationDeparturesCard: View {
                     DashboardLineBullet(line: SubwayLineFactory.line(for: id), size: 22)
                 }
                 Spacer(minLength: 8)
-                if let caption {
-                    Text(caption)
-                        .font(DashboardStyle.regular(13))
-                        .foregroundStyle(DashboardStyle.secondary)
-                        .lineLimit(1)
-                }
                 if let onClose {
                     Button(action: onClose) {
                         Image(systemName: "xmark")
@@ -60,6 +54,16 @@ struct StationDeparturesCard: View {
             .padding(.top, 4)
             .overlay(alignment: .top) {
                 Rectangle().fill(Color.white).frame(height: 2)
+            }
+
+            // Under the name, so a long name keeps its room
+            if let caption {
+                Text(caption)
+                    .font(DashboardStyle.regular(13))
+                    .foregroundStyle(DashboardStyle.secondary)
+                    .lineLimit(1)
+                    .padding(.top, -6)
+                    .padding(.bottom, 4)
             }
 
             ForEach(["N", "S"], id: \.self) { direction in

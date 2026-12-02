@@ -75,6 +75,8 @@ struct StationDetailView: View {
 
     @StateObject private var model = StationArrivalsModel()
     @State private var alertLine: SubwayLine?
+    /// Too narrow for the side column, as in portrait
+    @State private var isNarrow = false
     @State private var now = Date()
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -87,11 +89,13 @@ struct StationDetailView: View {
                 Spacer()
             }
             titleRow
-            if sizeClass == .compact {
+            if sizeClass == .compact || isNarrow {
+                // Portrait and narrow windows: the lines get the full width, the
+                // service changes and nearby stations follow
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 28) {
                         lineRows
-                        aside
+                        aside.frame(maxWidth: 560, alignment: .leading)
                     }
                     .padding(.bottom, 24)
                 }
@@ -111,6 +115,7 @@ struct StationDetailView: View {
         .padding(.horizontal, sizeClass == .compact ? 20 : 40)
         .padding(.top, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 1150 } action: { isNarrow = $0 }
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .swipeBackEnabled()
@@ -349,7 +354,7 @@ struct NearbyStation: Identifiable {
         var groups: [String: (station: Station, meters: Double, lines: Set<String>)] = [:]
         for line in SubwayLineFactory.allLines {
             for candidate in manager.stations(for: line.id) ?? [] {
-                guard let coordinate = candidate.coordinate else { continue }
+                guard let coordinate = candidate.coordinate, candidate.isScheduled() else { continue }
                 let group = candidate.complexId ?? candidate.gtfsStopId ?? candidate.id
                 guard group != ownGroup else { continue }
                 let meters = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude).distance(from: here)

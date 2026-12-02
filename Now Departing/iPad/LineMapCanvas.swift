@@ -171,16 +171,19 @@ struct LineMapCanvas: View {
             let dotRadius: CGFloat = isHere ? (style == .card ? 8 : 11) : style.dotRadius
 
             var best: (rect: CGRect, anchor: CGPoint, side: CGPoint, score: Double)?
-            for sign in [1.0, -1.0] {
-                let side = CGPoint(x: normal.x * sign, y: normal.y * sign)
+            // Square to the track both ways first, then straight out each way
+            let sides = [normal, CGPoint(x: -normal.x, y: -normal.y),
+                         CGPoint(x: -1, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 1)]
+            for (order, side) in sides.enumerated() {
                 for distance in [20.0, 34.0, 52.0] {
                     let anchor = CGPoint(x: point.x + side.x * distance, y: point.y + side.y * distance)
                     let rect = Self.labelRect(size: textSize, at: anchor, side: side)
-                    var score = distance / 100
+                    var score = distance / 100 + (order < 2 ? 0 : 0.5)
                     let padded = rect.insetBy(dx: -4, dy: -3)
                     score += Double(track.filter { padded.contains($0) }.count) * 2
                     score += Double(placed.filter { $0.intersects(padded) }.count) * 10
-                    if !bounds.contains(rect) { score += 20 }
+                    // Cut off at the edge is worse than touching the line
+                    if !bounds.contains(rect) { score += 200 }
                     if score < (best?.score ?? .infinity) {
                         best = (rect, anchor, side, score)
                     }

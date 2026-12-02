@@ -80,11 +80,15 @@ struct LineMapView: View {
                 // The map runs under everything, edge to edge, so nothing clips it;
                 // at its whole-line size it keeps clear of the header and panel
                 if !showsStations {
+                    // Beside the panel in landscape; under it in portrait, where
+                    // the width is better spent on the line
+                    let portrait = proxy.size.height > proxy.size.width
+                    let besidePanel = !isCompact && !portrait
                     map(clear: EdgeInsets(
-                        top: safe.top + (isCompact ? 330 : 84),
-                        leading: safe.leading + (isCompact ? 8 : 40 + Self.panelWidth + 16),
+                        top: safe.top + (besidePanel ? 84 : (isCompact ? 330 : 380)),
+                        leading: safe.leading + (besidePanel ? 40 + Self.panelWidth + 16 : 24),
                         bottom: safe.bottom + 16,
-                        trailing: safe.trailing + (isCompact ? 8 : 24)
+                        trailing: safe.trailing + 24
                     ), safe: safe)
                     .ignoresSafeArea()
                 }
