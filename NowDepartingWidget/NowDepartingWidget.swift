@@ -199,13 +199,14 @@ struct TrainEntry: TimelineEntry {
     var slots: [FavoriteTrainData?]? = nil
 
     init(date: Date, favorites: [FavoriteTrainData], lastUpdated: Date, errorMessage: String,
-         nearby: NearbyWidgetStation? = nil, showsNearby: Bool = true) {
+         nearby: NearbyWidgetStation? = nil, showsNearby: Bool = true, slots: [FavoriteTrainData?]? = nil) {
         self.date = date
         self.favorites = favorites
         self.lastUpdated = lastUpdated
         self.errorMessage = errorMessage
         self.nearby = nearby
         self.showsNearby = showsNearby
+        self.slots = slots
     }
 
     /// What the extra-large widget looks like in the gallery: three favorites and
