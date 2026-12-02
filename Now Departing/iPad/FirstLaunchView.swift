@@ -3,14 +3,16 @@
 //  Now Departing
 //
 //  iPad's first launch (D3), in place of the iPhone's walkthrough: a welcome
-//  under the subway lamp and three ways to start. Taking any of them turns this
-//  screen into the dashboard.
+//  under the subway lamp and three ways to start. Each card shows it's done once
+//  it is, and Get started opens the dashboard when they're ready.
 //
 
 import SwiftUI
+import UIKit
+import CoreLocation
 
 struct FirstLaunchView: View {
-    /// Called once someone takes one of the three ways in
+    /// Called on Get started
     let onStarted: () -> Void
 
     @EnvironmentObject var locationManager: LocationManager
@@ -40,6 +42,7 @@ struct FirstLaunchView: View {
                             linesCard
                         }
                     }
+                    getStarted
                 }
                 .padding(.horizontal, wide ? 40 : 28)
                 .padding(.top, 24)
@@ -48,9 +51,34 @@ struct FirstLaunchView: View {
             }
         }
         .background(Color.black.ignoresSafeArea())
-        .onChange(of: favoritesManager.favorites.isEmpty) { _, isEmpty in
-            if !isEmpty { onStarted() }
+        .animation(.easeInOut(duration: 0.3), value: locationManager.authorizationStatus)
+        .animation(.easeInOut(duration: 0.3), value: favoritesManager.favorites.count)
+    }
+
+    private var isLocationOn: Bool {
+        locationManager.authorizationStatus == .authorizedWhenInUse || locationManager.authorizationStatus == .authorizedAlways
+    }
+
+    /// Opens the dashboard: always there, so nothing here is required
+    private var getStarted: some View {
+        VStack(spacing: 10) {
+            Button(action: onStarted) {
+                Text("Get started")
+                    .font(DashboardStyle.bold(17))
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: 420)
+                    .frame(height: 56)
+                    .background(Capsule().fill(Color.white))
+            }
+            .buttonStyle(.plain)
+            Text(isLocationOn || !favoritesManager.favorites.isEmpty
+                 ? "Your dashboard is ready."
+                 : "You can do any of these later, from the dashboard.")
+                .font(DashboardStyle.regular(13))
+                .foregroundStyle(DashboardStyle.secondary)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
     }
 
     // MARK: - Welcome
@@ -93,9 +121,19 @@ struct FirstLaunchView: View {
             }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                StartButton(title: "Allow location") {
-                    locationManager.enableForNearby()
-                    onStarted()
+                switch locationManager.authorizationStatus {
+                case .authorizedWhenInUse, .authorizedAlways:
+                    DoneLabel(title: "Location is on")
+                case .denied, .restricted:
+                    StartButton(title: "Turn on in Settings", filled: false) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                default:
+                    StartButton(title: "Allow location") {
+                        locationManager.enableForNearby()
+                    }
                 }
                 Text("Only used to find stations near you, never collected.")
                     .font(DashboardStyle.regular(12))
@@ -110,21 +148,50 @@ struct FirstLaunchView: View {
             title: "The trains you ride",
             text: "Save a train and it sits up top with a big countdown, and in a Home Screen widget."
         ) {
-            HStack(spacing: 12) {
-                DashboardLineBullet(line: SubwayLineFactory.line(for: "6"), size: 36)
-                Text("2 min")
-                    .font(DashboardStyle.bold(30))
-                Spacer(minLength: 0)
+            if favoritesManager.favorites.isEmpty {
+                HStack(spacing: 12) {
+                    DashboardLineBullet(line: SubwayLineFactory.line(for: "6"), size: 36)
+                    Text("2 min")
+                        .font(DashboardStyle.bold(30))
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06)))
+                .accessibilityHidden(true)
+            } else {
+                // What they've saved so far, in place of the example
+                VStack(spacing: 8) {
+                    ForEach(favoritesManager.favorites.prefix(3)) { favorite in
+                        HStack(spacing: 10) {
+                            DashboardLineBullet(line: SubwayLineFactory.line(for: favorite.lineId), size: 30)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(favorite.stationDisplay)
+                                    .font(DashboardStyle.bold(15))
+                                    .lineLimit(1)
+                                Text(DirectionHelper.getToDestination(for: favorite.lineId, direction: favorite.direction))
+                                    .font(DashboardStyle.regular(13))
+                                    .foregroundStyle(DashboardStyle.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06)))
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
+                }
             }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06)))
-            .accessibilityHidden(true)
         } footer: {
-            StartButton(title: "Add a favorite") {
-                showingAddFavorite = true
-            }
-            .popover(isPresented: $showingAddFavorite, arrowEdge: .top) {
-                AddFavoritePopover()
+            VStack(alignment: .leading, spacing: 8) {
+                if !favoritesManager.favorites.isEmpty {
+                    DoneLabel(title: favoritesManager.favorites.count == 1 ? "1 favorite saved" : "\(favoritesManager.favorites.count) favorites saved")
+                }
+                StartButton(title: favoritesManager.favorites.isEmpty ? "Add a favorite" : "Add another", filled: favoritesManager.favorites.isEmpty) {
+                    showingAddFavorite = true
+                }
+                .popover(isPresented: $showingAddFavorite, arrowEdge: .top) {
+                    AddFavoritePopover()
+                }
             }
         }
     }
@@ -143,14 +210,15 @@ struct FirstLaunchView: View {
                             DashboardLineBullet(line: line, size: 44)
                         }
                         .buttonStyle(.plain)
-                        .simultaneousGesture(TapGesture().onEnded { onStarted() })
                     } else {
                         Color.clear.frame(width: 44, height: 44)
                     }
                 }
             }
         } footer: {
-            EmptyView()
+            Text("Tap a line to look around; you'll come back here.")
+                .font(DashboardStyle.regular(12))
+                .foregroundStyle(DashboardStyle.secondary)
         }
     }
 }
@@ -196,6 +264,7 @@ private struct StartCard<Art: View, Footer: View>: View {
 
 private struct StartButton: View {
     let title: String
+    var filled: Bool = true
     let action: () -> Void
 
     var body: some View {
@@ -205,9 +274,22 @@ private struct StartButton: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
-                .background(Capsule().fill(Color.blue))
+                .background(Capsule().fill(filled ? Color.blue : DashboardStyle.fill))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A card's step, done.
+private struct DoneLabel: View {
+    let title: String
+
+    var body: some View {
+        Label(title, systemImage: "checkmark.circle.fill")
+            .font(DashboardStyle.bold(17))
+            .foregroundStyle(Color.green)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .transition(.opacity)
     }
 }
 

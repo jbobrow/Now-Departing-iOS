@@ -36,10 +36,11 @@ struct DashboardView: View {
                     // Columns run to the bottom of the screen, so their fades sit at its edge;
                     // each column pads its own content clear of the home indicator
                     .ignoresSafeArea(.container, edges: .bottom)
-                    .transition(.opacity)
+                    // The dashboard settles in as the welcome lifts away
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 } else {
                     FirstLaunchView(onStarted: finishFirstLaunch)
-                        .transition(.opacity)
+                        .transition(.opacity.combined(with: .scale(scale: 1.02)))
                 }
             }
             .background(Color.black.ignoresSafeArea())
@@ -69,7 +70,7 @@ struct DashboardView: View {
     /// so What's New is skipped too.
     private func finishFirstLaunch() {
         guard !hasCompletedOnboarding else { return }
-        withAnimation(.easeInOut(duration: 0.35)) {
+        withAnimation(.easeInOut(duration: 0.5)) {
             hasCompletedOnboarding = true
         }
         lastWhatsNewVersion = WhatsNew.current?.version ?? ""
