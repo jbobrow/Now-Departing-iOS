@@ -265,6 +265,9 @@ struct TrainDetailView: View {
                         )
                     }
                 }
+                // Room inside the scroll's edges for the pulse at this station
+                .padding(.leading, 18)
+                .padding(.top, 18)
                 .padding(.bottom, 40)
             }
             .overlay(alignment: .bottom) { ColumnBottomFade(height: 50) }

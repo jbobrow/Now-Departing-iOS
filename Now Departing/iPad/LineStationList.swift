@@ -30,7 +30,11 @@ struct LineStationList: View {
                 .frame(width: 400, alignment: .topLeading)
 
                 ScrollView(.vertical, showsIndicators: false) {
-                    stops(list).padding(.bottom, 40)
+                    // Room inside the scroll's edges for the pulse at your station
+                    stops(list)
+                        .padding(.leading, 18)
+                        .padding(.top, 8)
+                        .padding(.bottom, 40)
                 }
                 .overlay(alignment: .bottom) { ColumnBottomFade(height: 50) }
             }
@@ -38,7 +42,7 @@ struct LineStationList: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 28) {
                     closestCard
-                    stops(list)
+                    stops(list).padding(.leading, 18)
                 }
                 .padding(.bottom, 40)
             }
