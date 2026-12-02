@@ -205,19 +205,22 @@ struct FirstLaunchView: View {
             title: "Or browse any line",
             text: "Its route, every station, and the next trains both ways."
         ) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            // Fixed cells with the same gap across and down, so every circle has
+            // equal space on all four sides
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(48), spacing: 14), count: 4), spacing: 14) {
                 ForEach(Array(Self.gridSlots.enumerated()), id: \.offset) { _, id in
                     if let id {
                         let line = SubwayLineFactory.line(for: id)
                         NavigationLink(value: DashboardRoute.lineMap(line)) {
-                            DashboardLineBullet(line: line, size: 44)
+                            DashboardLineBullet(line: line, size: 48)
                         }
                         .buttonStyle(.plain)
                     } else {
-                        Color.clear.frame(width: 44, height: 44)
+                        Color.clear.frame(width: 48, height: 48)
                     }
                 }
             }
+            .frame(maxWidth: .infinity)
         } footer: {
             Text("Tap a line to look around; you'll come back here.")
                 .font(DashboardStyle.regular(12))
