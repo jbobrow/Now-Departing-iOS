@@ -53,3 +53,49 @@ struct DashboardDestination: View {
         }
     }
 }
+
+// MARK: - Back to the dashboard
+
+/// How deep the dashboard's stack is, and a way straight back to it. Only the
+/// dashboard sets these; in the tabs they stay empty.
+struct DashboardHome {
+    let depth: Int
+    let popToDashboard: () -> Void
+}
+
+private struct DashboardHomeKey: EnvironmentKey {
+    static let defaultValue: DashboardHome? = nil
+}
+
+extension EnvironmentValues {
+    var dashboardHome: DashboardHome? {
+        get { self[DashboardHomeKey.self] }
+        set { self[DashboardHomeKey.self] = newValue }
+    }
+}
+
+/// Back, and once a few screens deep, a way straight home: the stack of screens
+/// opened from one another gets long fast.
+struct BackButtons: View {
+    let back: () -> Void
+
+    @Environment(\.dashboardHome) private var home
+
+    var body: some View {
+        HStack(spacing: 8) {
+            BackPill(action: back)
+            if let home, home.depth > 1 {
+                Button(action: home.popToDashboard) {
+                    Label("Dashboard", systemImage: "square.grid.2x2")
+                        .font(DashboardStyle.medium(15))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .background(Capsule().fill(DashboardStyle.fill))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Closes every screen open over the dashboard")
+            }
+        }
+    }
+}

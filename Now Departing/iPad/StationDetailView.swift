@@ -82,7 +82,7 @@ struct StationDetailView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
-                BackPill { dismiss() }
+                BackButtons { dismiss() }
                 Spacer()
             }
             titleRow

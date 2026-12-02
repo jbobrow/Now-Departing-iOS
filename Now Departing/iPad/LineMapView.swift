@@ -161,22 +161,7 @@ struct LineMapView: View {
 
     private var headerRow: some View {
         HStack(alignment: .center, spacing: 14) {
-            Button {
-                dismiss()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .bold))
-                    Text("Back")
-                        .font(DashboardStyle.medium(15))
-                }
-                .foregroundStyle(.white)
-                .padding(.leading, 12)
-                .padding(.trailing, 16)
-                .frame(height: 44)
-                .background(Capsule().fill(Color(red: 120 / 255, green: 120 / 255, blue: 128 / 255).opacity(0.32)))
-            }
-            .buttonStyle(.plain)
+            BackButtons { dismiss() }
 
             DashboardLineBullet(line: line, size: 44)
                 .padding(.leading, 6)

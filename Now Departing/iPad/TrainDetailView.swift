@@ -112,7 +112,7 @@ struct TrainDetailView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            BackPill { dismiss() }
+            BackButtons { dismiss() }
             Spacer(minLength: 8)
             if serviceAlertsManager.hasActiveAlerts(for: line.id) {
                 Button {

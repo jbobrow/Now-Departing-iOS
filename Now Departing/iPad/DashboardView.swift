@@ -59,6 +59,9 @@ struct DashboardView: View {
             }
         }
         .environment(\.dashboardZoomNamespace, zoomNamespace)
+        .environment(\.dashboardHome, DashboardHome(depth: path.count) {
+            path = NavigationPath()
+        })
         .onReceive(timer) { currentTime = $0 }
     }
 
