@@ -181,6 +181,10 @@ struct PagedTabNavigationStack<Root: View>: View {
                         TimesView(line: line, station: station, direction: direction)
                     }
                 }
+                // iPad screens, when a window narrows with one open
+                .navigationDestination(for: DashboardRoute.self) { route in
+                    DashboardDestination(route: route)
+                }
         }
         .pagedTabPopsToRoot { path = NavigationPath() }
     }

@@ -42,6 +42,9 @@ struct DashboardView: View {
                     EmptyView()
                 }
             }
+            .navigationDestination(for: DashboardRoute.self) { route in
+                DashboardDestination(route: route)
+            }
         }
         .onReceive(timer) { currentTime = $0 }
     }

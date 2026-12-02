@@ -1,0 +1,282 @@
+//
+//  LineMapCanvas.swift
+//  Now Departing
+//
+//  A line drawn from its stations' real positions, each branch its own run, with
+//  live trains on it. The dashboard's map card and the full-screen line map
+//  both draw with this.
+//
+
+import SwiftUI
+
+struct LineMapCanvas: View {
+    enum Style {
+        /// The dashboard's card
+        case card
+        /// The full-screen line map
+        case full
+
+        var inset: CGFloat { self == .card ? 18 : 28 }
+        var lineWidth: CGFloat { self == .card ? 6 : 8 }
+        var dotRadius: CGFloat { self == .card ? 3 : 5 }
+    }
+
+    /// The line as runs of stations, one per branch (see `LineMaps`)
+    let runs: [[Station]]
+    let line: SubwayLine
+    let trips: [TrainTrip]
+    /// The station closest to the person, ringed and named
+    let here: Station?
+    var selected: Station? = nil
+    var style: Style = .card
+    let now: Date
+    /// Called with the stop nearest a tap, when there's one close enough
+    var onTapStop: ((Station) -> Void)? = nil
+    /// Shown by the selected stop, below it or above it, whichever has room
+    var selectedContent: AnyView? = nil
+
+    var body: some View {
+        GeometryReader { proxy in
+            let points = Self.place(runs.flatMap { $0 }, in: proxy.size, inset: style.inset)
+            let hereKey = here.map(Self.key)
+            let selectedKey = selected.map(Self.key)
+
+            ZStack(alignment: .topLeading) {
+                Canvas { context, size in
+                    draw(in: &context, size: size, points: points, hereKey: hereKey, selectedKey: selectedKey)
+                }
+
+                ForEach(placedTrains(points: points, hereKey: hereKey)) { train in
+                    TrainPill(line: line, isExpress: train.isExpress, text: train.text, compact: style == .card)
+                        .position(train.point)
+                }
+
+                if let selectedKey, let point = points[selectedKey], let selectedContent {
+                    let below = point.y < proxy.size.height * 0.55
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .position(point)
+                        .overlay(alignment: below ? .top : .bottom) {
+                            selectedContent
+                                .fixedSize()
+                                .offset(y: below ? 20 : -20)
+                        }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { location in
+                guard let onTapStop else { return }
+                if let station = nearestStop(to: location, points: points, within: 36) {
+                    onTapStop(station)
+                }
+            }
+        }
+    }
+
+    // MARK: - Drawing
+
+    private func draw(in context: inout GraphicsContext, size: CGSize, points: [String: CGPoint], hereKey: String?, selectedKey: String?) {
+        for run in runs {
+            let runPoints = run.compactMap { points[Self.key($0)] }
+            guard runPoints.count > 1 else { continue }
+            var path = Path()
+            path.addLines(runPoints)
+            context.stroke(path, with: .color(line.bg_color), style: StrokeStyle(lineWidth: style.lineWidth, lineCap: .round, lineJoin: .round))
+        }
+
+        var drawn = Set<String>()
+        for station in runs.flatMap({ $0 }) {
+            let key = Self.key(station)
+            guard let point = points[key], drawn.insert(key).inserted else { continue }
+            let isMarked = key == hereKey || key == selectedKey
+            // Stops the line only makes some of the time are drawn hollow
+            let partTime = station.serviceHours != nil
+            let radius: CGFloat = isMarked ? (style == .card ? 8 : 11) : (partTime ? style.dotRadius - 1 : style.dotRadius)
+            let dot = Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
+            if partTime && !isMarked {
+                context.fill(dot, with: .color(.black))
+                context.stroke(dot, with: .color(.white), lineWidth: 1.5)
+            } else {
+                context.fill(dot, with: .color(.white))
+            }
+            if isMarked {
+                context.stroke(dot, with: .color(line.bg_color), lineWidth: style == .card ? 3 : 4)
+            }
+        }
+
+        // Name the line's ends and the station closest to the person
+        var named = Self.ends(of: runs)
+        if let here, let hereKey, !named.contains(where: { Self.key($0) == hereKey }) {
+            named.append(here)
+        }
+        for station in named {
+            let key = Self.key(station)
+            guard let point = points[key], key != selectedKey else { continue }
+            let isHere = key == hereKey
+            let fontSize: CGFloat = style == .card ? 12 : 13
+            let label = Text(station.display)
+                .font(isHere ? DashboardStyle.bold(fontSize + 1) : DashboardStyle.regular(fontSize))
+                .foregroundColor(isHere ? .white : DashboardStyle.secondary)
+            let onRight = point.x < size.width * 0.6
+            context.draw(
+                label,
+                at: CGPoint(x: point.x + (onRight ? 14 : -14), y: point.y),
+                anchor: onRight ? .leading : .trailing
+            )
+        }
+    }
+
+    // MARK: - Trains
+
+    private struct PlacedTrain: Identifiable {
+        let id: String
+        let point: CGPoint
+        let isExpress: Bool
+        let text: String?
+    }
+
+    /// Each train between the stop it last left and its next one, by time. The
+    /// feed only has a train's stops still to come, so the stop it left is the
+    /// one before its next along the line, in the direction it's going.
+    private func placedTrains(points: [String: CGPoint], hereKey: String?) -> [PlacedTrain] {
+        trips.compactMap { trip -> PlacedTrain? in
+            guard let next = trip.nextStop(after: now), let nextPoint = points[next.stopId] else { return nil }
+            var point = nextPoint
+            if let previous = previousStop(before: next.stopId, direction: trip.direction, trip: trip),
+               let previousPoint = points[previous] {
+                // About a minute and a half between stops
+                let remaining = next.time.timeIntervalSince(now)
+                let progress = 1 - min(max(remaining / 90, 0), 1)
+                point = CGPoint(
+                    x: previousPoint.x + (nextPoint.x - previousPoint.x) * progress,
+                    y: previousPoint.y + (nextPoint.y - previousPoint.y) * progress
+                )
+            }
+            var text: String? = nil
+            if let hereKey, let time = trip.time(at: hereKey), time > now {
+                text = TimeFormatter.formatArrivalTime(time, currentTime: now, fullText: true)
+            }
+            return PlacedTrain(id: trip.id, point: point, isExpress: trip.isExpress, text: text)
+        }
+    }
+
+    /// The stop before `stopId` on the way the train is going. Runs list stops
+    /// north end first, so a northbound train comes from the stop after.
+    private func previousStop(before stopId: String, direction: String, trip: TrainTrip) -> String? {
+        for run in runs {
+            guard let index = run.firstIndex(where: { Self.key($0) == stopId }) else { continue }
+            let previousIndex = direction == "N" ? index + 1 : index - 1
+            guard run.indices.contains(previousIndex) else { continue }
+            let previous = Self.key(run[previousIndex])
+            // At a junction, the branch it came along isn't still ahead of it
+            if trip.time(at: previous) == nil { return previous }
+        }
+        return nil
+    }
+
+    private func nearestStop(to location: CGPoint, points: [String: CGPoint], within distance: CGFloat) -> Station? {
+        var best: (station: Station, distance: CGFloat)?
+        for station in runs.flatMap({ $0 }) {
+            guard let point = points[Self.key(station)] else { continue }
+            let d = hypot(point.x - location.x, point.y - location.y)
+            if d <= distance, d < (best?.distance ?? .infinity) {
+                best = (station, d)
+            }
+        }
+        return best?.station
+    }
+
+    // MARK: - Geometry
+
+    /// Stations are told apart by stop, not name: the 5 has two Gun Hill Roads.
+    static func key(_ station: Station) -> String {
+        station.gtfsStopId ?? station.id
+    }
+
+    /// Stations at the end of a run that no other run continues from: where trains
+    /// start and finish.
+    static func ends(of runs: [[Station]]) -> [Station] {
+        var count: [String: Int] = [:]
+        var tips: [Station] = []
+        for run in runs {
+            for station in [run.first, run.last].compactMap({ $0 }) {
+                count[key(station), default: 0] += 1
+                tips.append(station)
+            }
+        }
+        var seen = Set<String>()
+        return tips.filter { count[key($0)] == 1 && seen.insert(key($0)).inserted }
+    }
+
+    /// Projects latitude and longitude onto the space, keeping the line's shape.
+    /// Keyed by stop.
+    static func place(_ stations: [Station], in size: CGSize, inset: CGFloat) -> [String: CGPoint] {
+        var located: [(id: String, x: Double, y: Double)] = []
+        for station in stations {
+            guard let lat = station.latitude, let lon = station.longitude else { continue }
+            located.append((id: key(station), x: lon, y: lat))
+        }
+        guard let first = located.first else { return [:] }
+
+        // Degrees of longitude are shorter than degrees of latitude this far north
+        let squeeze = cos(first.y * Double.pi / 180)
+        let xs = located.map { $0.x * squeeze }
+        let ys = located.map { $0.y }
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return [:] }
+
+        let spanX = max(maxX - minX, 0.0001)
+        let spanY = max(maxY - minY, 0.0001)
+        let margin = Double(inset)
+        let width = max(Double(size.width) - 2 * margin, 1)
+        let height = max(Double(size.height) - 2 * margin, 1)
+        let scale = min(width / spanX, height / spanY)
+        let offsetX = margin + (width - spanX * scale) / 2
+        let offsetY = margin + (height - spanY * scale) / 2
+
+        var points: [String: CGPoint] = [:]
+        for stop in located {
+            points[stop.id] = CGPoint(
+                x: offsetX + (stop.x * squeeze - minX) * scale,
+                y: offsetY + (maxY - stop.y) * scale
+            )
+        }
+        return points
+    }
+}
+
+/// A train on the map: its line, and when it reaches the station closest to the
+/// person if it stops there.
+struct TrainPill: View {
+    let line: SubwayLine
+    let isExpress: Bool
+    let text: String?
+    var compact: Bool = false
+
+    var body: some View {
+        let size: CGFloat = compact ? 18 : 22
+        HStack(spacing: 4) {
+            Text(line.label)
+                .font(DashboardStyle.bold(size * 0.65))
+                .foregroundStyle(line.fg_color)
+                .frame(width: size, height: size)
+                .background {
+                    if isExpress {
+                        Rectangle().fill(line.bg_color).rotationEffect(.degrees(45)).scaleEffect(0.78)
+                    } else {
+                        Circle().fill(line.bg_color)
+                    }
+                }
+            if let text {
+                Text(text)
+                    .font(DashboardStyle.bold(compact ? 12 : 13))
+                    .foregroundStyle(.black)
+                    .padding(.trailing, 6)
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.white))
+        .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text.map { "\(line.label) train, \($0) away" } ?? "\(line.label) train")
+    }
+}
