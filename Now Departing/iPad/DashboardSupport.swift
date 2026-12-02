@@ -194,3 +194,29 @@ struct ColumnBottomFade: View {
             .allowsHitTesting(false)
     }
 }
+
+/// A ring that swells and fades from a station marker, again and again, to mark
+/// where you are. Holds still with Reduce Motion on.
+struct PulseRing: View {
+    let color: Color
+    let size: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulsing = false
+
+    var body: some View {
+        Circle()
+            .fill(color.opacity(0.45))
+            .frame(width: size, height: size)
+            .scaleEffect(pulsing ? 2.6 : 1)
+            .opacity(pulsing ? 0 : 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) {
+                    pulsing = true
+                }
+            }
+    }
+}

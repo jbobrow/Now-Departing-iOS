@@ -123,6 +123,9 @@ struct LineStopRow: View {
                     Rectangle().fill(joinsAbove ? line.bg_color : Color.clear).frame(width: 6)
                     Rectangle().fill(joinsBelow ? line.bg_color : Color.clear).frame(width: 6)
                 }
+                if isHere {
+                    PulseRing(color: line.bg_color, size: 20)
+                }
                 // Hollow for stops the line only makes some of the time
                 let partTime = station.serviceHours != nil && !isHere
                 Circle()

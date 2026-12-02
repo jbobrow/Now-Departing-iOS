@@ -56,6 +56,12 @@ struct LineMapCanvas: View {
             let selectedKey = selected.map(Self.key)
 
             ZStack(alignment: .topLeading) {
+                // Under the line and dots, so the marker itself stays crisp
+                if let hereKey, let point = points[hereKey] {
+                    PulseRing(color: line.bg_color, size: style == .card ? 16 : 22)
+                        .position(point)
+                }
+
                 Canvas { context, size in
                     draw(in: &context, size: size, points: points, hereKey: hereKey, selectedKey: selectedKey)
                 }

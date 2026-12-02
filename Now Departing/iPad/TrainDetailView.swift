@@ -446,6 +446,9 @@ struct OnItsWayRow: View {
                     .frame(width: 6)
                     .padding(.top, isFirst ? 22 : 0)
                     .padding(.bottom, isLast ? 22 : 0)
+                if isStation {
+                    PulseRing(color: line.bg_color, size: 20)
+                }
                 Circle()
                     .fill(Color.white)
                     .frame(width: isStation ? 20 : 12, height: isStation ? 20 : 12)
