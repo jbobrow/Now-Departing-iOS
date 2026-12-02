@@ -42,7 +42,8 @@ struct DashboardLinesSection: View {
             if layout == .landscape {
                 grid
                     .padding(.bottom, 4)
-                routeCard(mapHeight: 220)
+                // The map takes whatever height the column has left
+                routeCard(mapHeight: .infinity)
                     .layoutPriority(1)
             } else {
                 HStack(alignment: .top, spacing: layout.isCompact ? 24 : 32) {
