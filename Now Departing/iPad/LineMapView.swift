@@ -82,18 +82,20 @@ struct LineMapView: View {
 
                 VStack(alignment: .leading, spacing: 16) {
                     header
-                    ScrollView(.vertical, showsIndicators: false) {
-                        panel
-                            .padding(16)
+                    if isCompact {
+                        // A narrow window: a band under the header
+                        sidebar(ScrollView(.vertical, showsIndicators: false) { panel.padding(16) })
+                            .frame(height: 240)
+                    } else {
+                        // Just as tall as what's in it; scrolls only when that's
+                        // taller than the screen
+                        ViewThatFits(in: .vertical) {
+                            sidebar(panel.padding(16))
+                            sidebar(ScrollView(.vertical, showsIndicators: false) { panel.padding(16) })
+                        }
+                        .frame(width: Self.panelWidth)
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    // A sidebar over the map; in a narrow window, a band under the header
-                    .frame(width: isCompact ? nil : Self.panelWidth)
-                    .frame(maxHeight: isCompact ? 240 : .infinity, alignment: .top)
-                    .background(
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(Color.black.opacity(0.82))
-                    )
+                    Spacer(minLength: 0)
                 }
                 .padding(.horizontal, isCompact ? 20 : 40)
                 .padding(.top, 16)
@@ -114,6 +116,15 @@ struct LineMapView: View {
         .sheet(isPresented: $showingAlerts) {
             ServiceAlertsSheet(alerts: serviceAlertsManager.alerts(for: line.id), line: line)
         }
+    }
+
+    /// The panel's dark backing over the map.
+    private func sidebar<Content: View>(_ content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color.black.opacity(0.82))
+            )
     }
 
     // MARK: - Header
