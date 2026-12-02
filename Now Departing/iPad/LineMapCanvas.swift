@@ -127,27 +127,119 @@ struct LineMapCanvas: View {
         }
 
         // Name the line's ends and the station closest to the person; zoomed in,
-        // there's room to name every stop
-        var named = zoom >= 2.5 ? Self.unique(runs.flatMap { $0 }) : Self.ends(of: runs)
-        if let here, let hereKey, !named.contains(where: { Self.key($0) == hereKey }) {
-            named.append(here)
-        }
-        for station in named {
+        // there's room to name every stop. The person's station goes first, then
+        // the ends, so they get the clearest spots.
+        var named: [Station] = []
+        if let here, let hereKey, points[hereKey] != nil { named.append(here) }
+        named += Self.ends(of: runs)
+        if zoom >= 2.5 { named += Self.unique(runs.flatMap { $0 }) }
+        drawLabels(Self.unique(named), in: &context, size: size, points: points, hereKey: hereKey, selectedKey: selectedKey)
+    }
+
+    // MARK: - Labels
+
+    /// Sets each name off to one side of the line with a light callout line back
+    /// to its stop, choosing the side and distance that keep it clear of the line,
+    /// the names already placed and the edges. A name with no clear spot is left
+    /// off, unless it's the person's station or an end of the line.
+    private func drawLabels(_ stations: [Station], in context: inout GraphicsContext, size: CGSize, points: [String: CGPoint], hereKey: String?, selectedKey: String?) {
+        let track = trackSamples(points: points)
+        let ends = Set(Self.ends(of: runs).map(Self.key))
+        let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 6)
+        let fontSize: CGFloat = style == .card ? 12 : 13
+        var placed: [CGRect] = []
+
+        for station in stations {
             let key = Self.key(station)
-            guard let point = points[key], key != selectedKey,
-                  point.x > -40, point.x < size.width + 40, point.y > -20, point.y < size.height + 20 else { continue }
+            guard key != selectedKey, let point = points[key], bounds.contains(point) else { continue }
             let isHere = key == hereKey
-            let fontSize: CGFloat = style == .card ? 12 : 13
-            let label = Text(station.display)
-                .font(isHere ? DashboardStyle.bold(fontSize + 1) : DashboardStyle.regular(fontSize))
-                .foregroundColor(isHere ? .white : DashboardStyle.secondary)
-            let onRight = point.x < size.width * 0.6
-            context.draw(
-                label,
-                at: CGPoint(x: point.x + (onRight ? 14 : -14), y: point.y),
-                anchor: onRight ? .leading : .trailing
+            let mustShow = isHere || ends.contains(key)
+
+            let text = context.resolve(
+                Text(station.display)
+                    .font(isHere ? DashboardStyle.bold(fontSize + 1) : DashboardStyle.regular(fontSize))
+                    .foregroundColor(isHere ? .white : DashboardStyle.secondary)
             )
+            let textSize = text.measure(in: CGSize(width: 260, height: 40))
+            let normal = normalAtStop(key, points: points)
+            let dotRadius: CGFloat = isHere ? (style == .card ? 8 : 11) : style.dotRadius
+
+            var best: (rect: CGRect, anchor: CGPoint, side: CGPoint, score: Double)?
+            for sign in [1.0, -1.0] {
+                let side = CGPoint(x: normal.x * sign, y: normal.y * sign)
+                for distance in [20.0, 34.0, 52.0] {
+                    let anchor = CGPoint(x: point.x + side.x * distance, y: point.y + side.y * distance)
+                    let rect = Self.labelRect(size: textSize, at: anchor, side: side)
+                    var score = distance / 100
+                    let padded = rect.insetBy(dx: -4, dy: -3)
+                    score += Double(track.filter { padded.contains($0) }.count) * 2
+                    score += Double(placed.filter { $0.intersects(padded) }.count) * 10
+                    if !bounds.contains(rect) { score += 20 }
+                    if score < (best?.score ?? .infinity) {
+                        best = (rect, anchor, side, score)
+                    }
+                }
+            }
+            guard let best, mustShow || best.score < 10 else { continue }
+
+            // The callout: from just outside the dot to the label
+            var callout = Path()
+            callout.move(to: CGPoint(x: point.x + best.side.x * (dotRadius + 3), y: point.y + best.side.y * (dotRadius + 3)))
+            callout.addLine(to: best.anchor)
+            context.stroke(callout, with: .color(.white.opacity(0.3)), lineWidth: 1)
+
+            context.draw(text, at: CGPoint(x: best.rect.midX, y: best.rect.midY), anchor: .center)
+            placed.append(best.rect)
         }
+    }
+
+    /// Where a label sits for a callout ending at `anchor` and pointing along `side`:
+    /// beside it when the callout runs sideways, above or below when it runs up or down.
+    private static func labelRect(size: CGSize, at anchor: CGPoint, side: CGPoint) -> CGRect {
+        let gap: CGFloat = 4
+        if side.x > 0.4 {
+            return CGRect(x: anchor.x + gap, y: anchor.y - size.height / 2, width: size.width, height: size.height)
+        } else if side.x < -0.4 {
+            return CGRect(x: anchor.x - gap - size.width, y: anchor.y - size.height / 2, width: size.width, height: size.height)
+        } else if side.y < 0 {
+            return CGRect(x: anchor.x - size.width / 2, y: anchor.y - gap - size.height, width: size.width, height: size.height)
+        } else {
+            return CGRect(x: anchor.x - size.width / 2, y: anchor.y + gap, width: size.width, height: size.height)
+        }
+    }
+
+    /// A unit vector square to the line at a stop, from its neighbors along the run.
+    private func normalAtStop(_ key: String, points: [String: CGPoint]) -> CGPoint {
+        for run in runs {
+            guard let index = run.firstIndex(where: { Self.key($0) == key }) else { continue }
+            let before = index > 0 ? points[Self.key(run[index - 1])] : nil
+            let after = index + 1 < run.count ? points[Self.key(run[index + 1])] : nil
+            guard let here = points[key], before != nil || after != nil else { continue }
+            let a = before ?? here
+            let b = after ?? here
+            let dx = b.x - a.x, dy = b.y - a.y
+            let length = max(hypot(dx, dy), 0.001)
+            // Square to the track; prefer pointing right, where most names read best
+            let normal = CGPoint(x: -dy / length, y: dx / length)
+            return normal.x < 0 ? CGPoint(x: -normal.x, y: -normal.y) : normal
+        }
+        return CGPoint(x: 1, y: 0)
+    }
+
+    /// Points every few pixels along the drawn line, to keep names off it.
+    private func trackSamples(points: [String: CGPoint]) -> [CGPoint] {
+        var samples: [CGPoint] = []
+        for run in runs {
+            let runPoints = run.compactMap { points[Self.key($0)] }
+            for (a, b) in zip(runPoints, runPoints.dropFirst()) {
+                let steps = max(1, Int(hypot(b.x - a.x, b.y - a.y) / 6))
+                for step in 0...steps {
+                    let t = CGFloat(step) / CGFloat(steps)
+                    samples.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+                }
+            }
+        }
+        return samples
     }
 
     // MARK: - Trains
