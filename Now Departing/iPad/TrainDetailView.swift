@@ -17,6 +17,7 @@ struct TrainDetailView: View {
     @State private var direction: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var favoritesManager: FavoritesManager
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var serviceAlertsManager: ServiceAlertsManager
@@ -73,6 +74,16 @@ struct TrainDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .swipeBackEnabled()
+        .onChange(of: scenePhase) { _, phase in
+            // Nothing refreshes in the background; back on screen, it's fresh at once
+            if phase == .active {
+                times.startFetchingTimes(for: line, station: station, direction: direction)
+                trips.refresh()
+            } else if phase == .background {
+                times.stopFetchingTimes()
+            }
+        }
         .onAppear {
             // Opening a train means they're checking a departure: don't ask now
             ReviewPrompter.shared.cancelPendingRequest()
@@ -99,7 +110,7 @@ struct TrainDetailView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { break }
-                trips.refresh()
+                if scenePhase == .active { trips.refresh() }
             }
         }
         .onReceive(timer) { now = $0 }

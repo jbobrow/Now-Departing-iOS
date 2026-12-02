@@ -21,6 +21,7 @@ struct DashboardLinesSection: View {
     @State private var afterAbout: AboutSheet.AboutDestination?
     @State private var aboutDestination: AboutSheet.AboutDestination?
     @Environment(\.dashboardZoomNamespace) private var zoomNamespace
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var trips = LineTripsModel()
     /// Ticks so trains move along the map between refreshes
     @State private var now = Date()
@@ -74,8 +75,11 @@ struct DashboardLinesSection: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { break }
-                trips.refresh()
+                if scenePhase == .active { trips.refresh() }
             }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { trips.refresh() }
         }
         .onReceive(timer) { now = $0 }
         .fullScreenCover(item: $aboutDestination) { destination in

@@ -13,6 +13,7 @@ struct DashboardFavoritesRow: View {
     let currentTime: Date
 
     @EnvironmentObject var favoritesManager: FavoritesManager
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var trainData = FavoriteTrainDataManager()
     @State private var showingAddFavorite = false
     /// Removing and reordering (E4), started from a favorite's menu
@@ -102,8 +103,12 @@ struct DashboardFavoritesRow: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { break }
-                refresh(force: true)
+                // Nothing refreshes in the background
+                if scenePhase == .active { refresh(force: true) }
             }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refresh(force: true) }
         }
 
     }

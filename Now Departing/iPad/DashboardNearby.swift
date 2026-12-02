@@ -16,6 +16,7 @@ struct DashboardNearbySection: View {
 
     @EnvironmentObject var locationManager: LocationManager
     @EnvironmentObject var stationDataManager: StationDataManager
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var nearby = NearbyTrainsManager(stationDataManager: StationDataManager())
     /// Where fetching last started, so small moves don't restart it
     @State private var fetchedFrom: CLLocation?
@@ -42,6 +43,15 @@ struct DashboardNearbySection: View {
             fetchedFrom = nil
         }
         .onChange(of: locationManager.location) { _, _ in start() }
+        .onChange(of: scenePhase) { _, phase in
+            // Its minute timer stops in the background and restarts fresh on return
+            if phase == .active {
+                start(force: true)
+            } else if phase == .background {
+                nearby.stopFetching()
+                fetchedFrom = nil
+            }
+        }
     }
 
     @ViewBuilder

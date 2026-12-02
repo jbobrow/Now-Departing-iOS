@@ -68,6 +68,7 @@ struct StationDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var serviceAlertsManager: ServiceAlertsManager
     @EnvironmentObject var locationManager: LocationManager
@@ -112,12 +113,16 @@ struct StationDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .swipeBackEnabled()
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.refresh(platforms) }
+        }
         .task(id: station.id) {
             model.refresh(platforms)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { break }
-                model.refresh(platforms)
+                if scenePhase == .active { model.refresh(platforms) }
             }
         }
         .onReceive(timer) { now = $0 }

@@ -68,8 +68,16 @@ struct ContentView: View {
                             if hasCompletedOnboarding {
                                 showWhatsNewIfNeeded()
                             } else if !DashboardWidth.isPad {
-                                // iPad welcomes people on the dashboard itself (FirstLaunchView)
                                 showOnboarding = true
+                            } else {
+                                // iPad welcomes people on the dashboard itself (FirstLaunchView);
+                                // a window too narrow for it gets the walkthrough. Decided a
+                                // moment later, once the window's layout is known.
+                                DispatchQueue.main.async {
+                                    if !usesDashboard && !hasCompletedOnboarding {
+                                        showOnboarding = true
+                                    }
+                                }
                             }
                         }
                     }

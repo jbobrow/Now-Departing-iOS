@@ -14,6 +14,7 @@ struct LineMapView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var locationManager: LocationManager
     @EnvironmentObject var serviceAlertsManager: ServiceAlertsManager
@@ -126,12 +127,16 @@ struct LineMapView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .swipeBackEnabled()
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { trips.refresh() }
+        }
         .task(id: line.id) {
             trips.load(lineId: line.id)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { break }
-                trips.refresh()
+                if scenePhase == .active { trips.refresh() }
             }
         }
         .onReceive(timer) { now = $0 }
