@@ -17,6 +17,10 @@ struct ContentView: View {
     @State private var nearbyPath = NavigationPath()
     /// Here rather than in the page, so a widget link can open a train before the page exists
     @State private var favoritesPath = NavigationPath()
+    /// iPad's dashboard, shown instead of the tabs in wide windows, and the screens
+    /// opened from it
+    @State private var usesDashboard = false
+    @State private var dashboardPath = NavigationPath()
     @AppStorage(Onboarding.completedKey) private var hasCompletedOnboarding = false
     @State private var showOnboarding = false
     /// The last version whose What's New was shown, or skipped because
@@ -33,27 +37,21 @@ struct ContentView: View {
     var body: some View {
         Group {
             if isReady {
-                PagedTabView(selection: $selectedTab, tabs: Self.tabs) { tab in
-                    switch tab.id {
-                    case 0:
-                        PagedTabNavigationStack(path: $nearbyPath) {
-                            NearbyView(
-                                onLocationRequested: {
-                                    locationManager.enableForNearby()
-                                }
-                            )
-                        }
-
-                    case 1:
-                        LinesBrowseView()
-
-                    default:
-                        PagedTabNavigationStack(path: $favoritesPath) {
-                            FavoritesView()
+                GeometryReader { proxy in
+                    let showsDashboard = DashboardWidth.usesDashboard(width: proxy.size.width, current: usesDashboard)
+                    Group {
+                        if showsDashboard {
+                            DashboardView(path: $dashboardPath)
+                        } else {
+                            tabsView
                         }
                     }
+                    .onChange(of: showsDashboard, initial: true) { _, wide in
+                        guard wide != usesDashboard else { return }
+                        moveOpenScreens(toDashboard: wide)
+                        usesDashboard = wide
+                    }
                 }
-                .tint(.blue)
             } else {
                 ProgressView("Initializing...")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -83,13 +81,18 @@ struct ContentView: View {
             guard let link = deepLinkManager.activeLink else { return }
             deepLinkManager.clearLink()
             // A widget's train opens on Favorites, so Back returns to the list
-            favoritesPath = NavigationPath([NavigationRoute.times(
+            let route = NavigationRoute.times(
                 SubwayLineFactory.line(for: link.lineId),
                 stationDataManager.findStation(lineId: link.lineId, name: link.stationName, gtfsStopId: link.stationGtfsStopId)
                     ?? Station(display: link.stationDisplay, name: link.stationName, gtfsStopId: link.stationGtfsStopId),
                 link.direction
-            )])
-            selectedTab = 2
+            )
+            if usesDashboard {
+                dashboardPath = NavigationPath([route])
+            } else {
+                favoritesPath = NavigationPath([route])
+                selectedTab = 2
+            }
         }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView {
@@ -101,6 +104,47 @@ struct ContentView: View {
         }
         .fullScreenCover(item: $whatsNew) { whatsNew in
             WhatsNewView(whatsNew: whatsNew) { self.whatsNew = nil }
+        }
+    }
+
+    /// iPhone, and iPad windows too narrow for the dashboard
+    private var tabsView: some View {
+        PagedTabView(selection: $selectedTab, tabs: Self.tabs) { tab in
+            switch tab.id {
+            case 0:
+                PagedTabNavigationStack(path: $nearbyPath) {
+                    NearbyView(
+                        onLocationRequested: {
+                            locationManager.enableForNearby()
+                        }
+                    )
+                }
+
+            case 1:
+                LinesBrowseView()
+
+            default:
+                PagedTabNavigationStack(path: $favoritesPath) {
+                    FavoritesView()
+                }
+            }
+        }
+        .tint(.blue)
+    }
+
+    /// Keeps the screen someone has open when the window crosses the width where
+    /// the dashboard and the tabs trade places.
+    private func moveOpenScreens(toDashboard: Bool) {
+        if toDashboard {
+            // Lines keeps its own stack of station lists, which the dashboard doesn't show
+            let open = selectedTab == 0 ? nearbyPath : favoritesPath
+            if !open.isEmpty { dashboardPath = open }
+            nearbyPath = NavigationPath()
+            favoritesPath = NavigationPath()
+        } else if !dashboardPath.isEmpty {
+            favoritesPath = dashboardPath
+            selectedTab = 2
+            dashboardPath = NavigationPath()
         }
     }
 
