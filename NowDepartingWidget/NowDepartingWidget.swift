@@ -193,13 +193,44 @@ struct TrainEntry: TimelineEntry {
     let errorMessage: String
     /// Only the extra-large widget fills this
     var nearby: NearbyWidgetStation?
+    /// Whether the extra-large widget keeps room for the closest station
+    var showsNearby: Bool = true
 
-    init(date: Date, favorites: [FavoriteTrainData], lastUpdated: Date, errorMessage: String, nearby: NearbyWidgetStation? = nil) {
+    init(date: Date, favorites: [FavoriteTrainData], lastUpdated: Date, errorMessage: String,
+         nearby: NearbyWidgetStation? = nil, showsNearby: Bool = true) {
         self.date = date
         self.favorites = favorites
         self.lastUpdated = lastUpdated
         self.errorMessage = errorMessage
         self.nearby = nearby
+        self.showsNearby = showsNearby
+    }
+
+    /// What the extra-large widget looks like in the gallery: three favorites and
+    /// the station they share.
+    static func extraLargeSample(at now: Date = Date()) -> TrainEntry {
+        func minutes(_ values: [Double]) -> [Date] { values.map { now.addingTimeInterval($0 * 60) } }
+        func favorite(_ line: String, _ stop: String, _ direction: String, _ times: [Double]) -> FavoriteTrainData {
+            FavoriteTrainData(
+                favoriteItem: FavoriteItem(lineId: line, stationName: "Grand Central-42 St",
+                                           stationDisplay: "Grand Central-42nd St", direction: direction, stationGtfsStopId: stop),
+                nextTrains: minutes(times)
+            )
+        }
+        func row(_ line: String, _ stop: String, _ direction: String, _ times: [Double]) -> NearbyWidgetRow {
+            NearbyWidgetRow(lineId: line, direction: direction, stationName: "Grand Central-42 St",
+                            stationDisplay: "Grand Central-42nd St", gtfsStopId: stop, trains: minutes(times))
+        }
+        return TrainEntry(
+            date: now,
+            favorites: [favorite("5", "631", "N", [3.5, 6.5, 12.5]), favorite("7", "723", "N", [2.5, 6.5, 7.5]), favorite("6", "631", "N", [1.5, 2.5, 4.5])],
+            lastUpdated: now,
+            errorMessage: "",
+            nearby: NearbyWidgetStation(name: "Grand Central-42nd St", rows: [
+                row("4", "631", "N", [5.5, 8.5, 12.5]), row("4", "631", "S", [1.5, 9.5, 15.5]),
+                row("6", "631", "S", [3.5, 4.5, 11.5]), row("7", "723", "S", [0.5, 3.5, 7.5])
+            ])
+        )
     }
 }
 
@@ -207,6 +238,7 @@ struct TrainEntry: TimelineEntry {
 
 struct TrainTimelineProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TrainEntry {
+        if context.family == .systemExtraLarge { return .extraLargeSample() }
         let now = Date()
         return TrainEntry(
             date: now,
@@ -233,7 +265,9 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
         let favorites = loadFavorites()
         let selectedFavorite = resolveSelectedFavorite(from: configuration, allFavorites: favorites)
 
-        if context.isPreview {
+        if context.isPreview && context.family == .systemExtraLarge {
+            return .extraLargeSample()
+        } else if context.isPreview {
             let now = Date()
             let favorite = selectedFavorite ?? FavoriteItem(
                 lineId: "1",
@@ -348,7 +382,8 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
                 favorites: favs,
                 lastUpdated: fetchTime,
                 errorMessage: primaryError,
-                nearby: nearbyStation?.active(at: date)
+                nearby: nearbyStation?.active(at: date),
+                showsNearby: configuration.showsClosestStation
             )
         }
 

@@ -595,31 +595,31 @@ struct ExtraLargeWidgetView: View {
     private static let card = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
     private static let secondary = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
 
+    /// The layout holds still whatever's in it: three favorite spots, then the
+    /// closest station's four rows, with faint placeholders where there's nothing yet.
     var body: some View {
-        if entry.favorites.isEmpty && entry.nearby == nil {
-            VStack(spacing: 12) {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 48))
-                    .foregroundColor(.yellow)
-                Text("Add a favorite in the app")
-                    .font(.custom("HelveticaNeue-Bold", size: 20))
-                    .foregroundColor(.white)
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 12) {
-                if !entry.favorites.isEmpty {
-                    HStack(spacing: 12) {
-                        ForEach(Array(entry.favorites.prefix(3).enumerated()), id: \.offset) { _, data in
-                            linked(favoriteTile(data), to: data.favoriteItem.widgetURL)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ForEach(0..<3, id: \.self) { index in
+                    if let data = entry.favorites.at(index) {
+                        linked(favoriteTile(data), to: data.favoriteItem.widgetURL)
+                    } else {
+                        placeholder(cornerRadius: 22) {
+                            if index == 0 && entry.favorites.isEmpty {
+                                Text("Add favorites in the app")
+                                    .font(.custom("HelveticaNeue", size: 13))
+                                    .foregroundColor(Self.secondary)
+                            }
                         }
                     }
-                    .frame(maxHeight: entry.nearby == nil ? .infinity : nil)
                 }
-                if let nearby = entry.nearby, !nearby.rows.isEmpty {
-                    nearbySection(nearby)
-                }
-                Spacer(minLength: 0)
             }
+            .frame(maxHeight: entry.showsNearby ? 136 : .infinity)
+
+            if entry.showsNearby {
+                nearbySection(entry.nearby)
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -668,27 +668,38 @@ struct ExtraLargeWidgetView: View {
 
     // MARK: Closest station
 
-    private func nearbySection(_ nearby: NearbyWidgetStation) -> some View {
+    private func nearbySection(_ nearby: NearbyWidgetStation?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(nearby.name)
+                Text(nearby?.name ?? "Closest station")
                     .font(.custom("HelveticaNeue-Bold", size: 17))
-                    .foregroundColor(.white)
+                    .foregroundColor(nearby == nil ? Self.secondary : .white)
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                RelativeTimeView(date: entry.lastUpdated, prefix: "Updated")
-                    .font(.custom("HelveticaNeue", size: 12))
-                    .foregroundColor(Self.secondary)
-                    .frame(maxWidth: 200, alignment: .trailing)
+                if nearby != nil {
+                    RelativeTimeView(date: entry.lastUpdated, prefix: "Updated")
+                        .font(.custom("HelveticaNeue", size: 12))
+                        .foregroundColor(Self.secondary)
+                        .frame(maxWidth: 200, alignment: .trailing)
+                } else {
+                    Text("Appears once the app finds trains near you")
+                        .font(.custom("HelveticaNeue", size: 12))
+                        .foregroundColor(Self.secondary)
+                }
             }
             .padding(.top, 4)
             .overlay(alignment: .top) {
-                Rectangle().fill(Color.white).frame(height: 2)
+                Rectangle().fill(Color.white.opacity(nearby == nil ? 0.25 : 1)).frame(height: 2)
             }
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(Array(nearby.rows.enumerated()), id: \.offset) { _, row in
-                    linked(nearbyRow(row), to: row.url)
+                ForEach(0..<4, id: \.self) { index in
+                    if let row = nearby?.rows.at(index) {
+                        linked(nearbyRow(row), to: row.url)
+                    } else {
+                        placeholder(cornerRadius: 14) { EmptyView() }
+                            .frame(height: 50)
+                    }
                 }
             }
         }
@@ -726,6 +737,18 @@ struct ExtraLargeWidgetView: View {
     }
 
     // MARK: Pieces
+
+    /// An empty spot, barely there.
+    private func placeholder<Content: View>(cornerRadius: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(Color.white.opacity(0.04))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+            )
+            .overlay(content())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 
     private func bullet(_ line: SubwayLine, size: CGFloat) -> some View {
         WidgetLineBullet(line: line, size: size)
@@ -781,4 +804,8 @@ struct WidgetLineBullet: View {
                 .widgetAccentable()
         }
     }
+}
+
+private extension Array {
+    func at(_ index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
