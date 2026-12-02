@@ -168,22 +168,23 @@ struct TrainDetailView: View {
                 }
             }
 
-            Spacer(minLength: 24)
-
-            // The countdown, as big as the space allows
-            HStack(alignment: .center, spacing: 24) {
+            // The countdown sits close under the station, with room around it
+            // rather than filling the screen
+            HStack(alignment: .center, spacing: 20) {
                 if let first = times.nextTrains.first, first.isExpress {
-                    ExpressDiamond(color: line.bg_color, size: 40)
+                    ExpressDiamond(color: line.bg_color, size: 30)
                 }
                 Text(heroText)
-                    .font(DashboardStyle.bold(220))
-                    .tracking(-6)
+                    .font(DashboardStyle.bold(160))
+                    .tracking(-4)
                     .lineLimit(1)
                     .minimumScaleFactor(0.3)
                     .monospacedDigit()
                     .contentTransition(.numericText())
             }
             .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, 48)
+            .padding(.bottom, 8)
             .id("hero-\(direction)")
 
             HStack(spacing: 10) {
