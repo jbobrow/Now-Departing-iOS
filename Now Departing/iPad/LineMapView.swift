@@ -24,6 +24,12 @@ struct LineMapView: View {
     @State private var branchEndKey: String?
     @State private var showingAlerts = false
     @State private var now = Date()
+    /// Pinch zoom and pan; 1 and zero show the whole line
+    @State private var zoom: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @State private var zoomStart: (zoom: CGFloat, pan: CGSize)?
+    @State private var panStart: CGSize?
+    private static let maxZoom: CGFloat = 8
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var stations: [Station] { stationDataManager.stations(for: line.id) ?? [] }
@@ -260,7 +266,7 @@ struct LineMapView: View {
             }
             HStack(spacing: 10) {
                 TrainPill(line: line, isExpress: false, text: nil, compact: true)
-                Text("A train now, with when it reaches your closest station")
+                Text("The next trains each way to your closest station, or to a stop you tap")
             }
         }
         .font(DashboardStyle.regular(13))
@@ -270,23 +276,114 @@ struct LineMapView: View {
     // MARK: - Map
 
     private var map: some View {
-        LineMapCanvas(
-            runs: runs,
-            line: line,
-            trips: shownTrips,
-            here: here,
-            selected: selected,
-            style: .full,
-            now: now,
-            onTapStop: { station in
-                let key = LineMapCanvas.key(station)
-                selectedKey = selectedKey == key ? nil : key
-            },
-            selectedContent: selected.map { AnyView(stopPopover($0)) }
-        )
+        GeometryReader { proxy in
+            LineMapCanvas(
+                runs: runs,
+                line: line,
+                trips: shownTrips,
+                here: here,
+                selected: selected,
+                style: .full,
+                now: now,
+                onTapStop: { station in
+                    let key = LineMapCanvas.key(station)
+                    selectedKey = selectedKey == key ? nil : key
+                },
+                selectedContent: selected.map { AnyView(stopPopover($0)) },
+                trainsPerDirection: 2,
+                zoom: zoom,
+                pan: pan
+            )
+            .clipped()
+            .simultaneousGesture(magnify(in: proxy.size))
+            .simultaneousGesture(drag)
+            .overlay(alignment: .bottomTrailing) {
+                zoomButtons(in: proxy.size)
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Map of the \(line.label) line")
+    }
+
+    // MARK: - Zoom
+
+    /// Pinch to zoom, keeping the spot under the fingers in place.
+    private func magnify(in size: CGSize) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let start = zoomStart ?? (zoom: zoom, pan: pan)
+                if zoomStart == nil { zoomStart = start }
+                setZoom(start.zoom * value.magnification, about: value.startLocation, from: start, in: size)
+            }
+            .onEnded { _ in
+                zoomStart = nil
+                if zoom < 1.05 { fitWholeLine() }
+            }
+    }
+
+    /// Drag to move around a zoomed map.
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                guard zoom > 1 else { return }
+                let start = panStart ?? pan
+                if panStart == nil { panStart = start }
+                pan = CGSize(width: start.width + value.translation.width, height: start.height + value.translation.height)
+            }
+            .onEnded { _ in panStart = nil }
+    }
+
+    private func setZoom(_ target: CGFloat, about anchor: CGPoint, from start: (zoom: CGFloat, pan: CGSize), in size: CGSize) {
+        let newZoom = min(max(target, 1), Self.maxZoom)
+        let ratio = newZoom / start.zoom
+        let dx = anchor.x - size.width / 2
+        let dy = anchor.y - size.height / 2
+        pan = CGSize(width: dx - (dx - start.pan.width) * ratio, height: dy - (dy - start.pan.height) * ratio)
+        zoom = newZoom
+    }
+
+    private func fitWholeLine() {
+        withAnimation(.easeOut(duration: 0.25)) {
+            zoom = 1
+            pan = .zero
+        }
+    }
+
+    private func zoomButtons(in size: CGSize) -> some View {
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        return VStack(spacing: 0) {
+            zoomButton("plus", label: "Zoom in") {
+                withAnimation(.easeOut(duration: 0.25)) {
+                    setZoom(zoom * 1.6, about: center, from: (zoom: zoom, pan: pan), in: size)
+                }
+            }
+            Divider().frame(width: 44)
+            zoomButton("minus", label: "Zoom out") {
+                if zoom / 1.6 < 1.05 {
+                    fitWholeLine()
+                } else {
+                    withAnimation(.easeOut(duration: 0.25)) {
+                        setZoom(zoom / 1.6, about: center, from: (zoom: zoom, pan: pan), in: size)
+                    }
+                }
+            }
+            .disabled(zoom == 1)
+        }
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DashboardStyle.card))
+        .padding(12)
+    }
+
+    private func zoomButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     /// What a tapped stop shows: its transfers and both directions' next trains.

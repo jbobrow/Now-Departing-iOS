@@ -34,10 +34,19 @@ struct LineMapCanvas: View {
     var onTapStop: ((Station) -> Void)? = nil
     /// Shown by the selected stop, below it or above it, whichever has room
     var selectedContent: AnyView? = nil
+    /// How many trains to show each way: the next ones to reach the selected stop,
+    /// or else the station closest to the person. With neither, none.
+    var trainsPerDirection: Int = 1
+    /// Pinch zoom, 1 for the whole line, and how far the zoomed map is panned
+    var zoom: CGFloat = 1
+    var pan: CGSize = .zero
 
     var body: some View {
         GeometryReader { proxy in
-            let points = Self.place(runs.flatMap { $0 }, in: proxy.size, inset: style.inset)
+            let points = Self.zoomed(
+                Self.place(runs.flatMap { $0 }, in: proxy.size, inset: style.inset),
+                in: proxy.size, zoom: zoom, pan: pan
+            )
             let hereKey = here.map(Self.key)
             let selectedKey = selected.map(Self.key)
 
@@ -46,7 +55,7 @@ struct LineMapCanvas: View {
                     draw(in: &context, size: size, points: points, hereKey: hereKey, selectedKey: selectedKey)
                 }
 
-                ForEach(placedTrains(points: points, hereKey: hereKey)) { train in
+                ForEach(placedTrains(points: points, targetKey: selectedKey ?? hereKey)) { train in
                     TrainPill(line: line, isExpress: train.isExpress, text: train.text, compact: style == .card)
                         .position(train.point)
                 }
@@ -104,14 +113,16 @@ struct LineMapCanvas: View {
             }
         }
 
-        // Name the line's ends and the station closest to the person
-        var named = Self.ends(of: runs)
+        // Name the line's ends and the station closest to the person; zoomed in,
+        // there's room to name every stop
+        var named = zoom >= 2.5 ? Self.unique(runs.flatMap { $0 }) : Self.ends(of: runs)
         if let here, let hereKey, !named.contains(where: { Self.key($0) == hereKey }) {
             named.append(here)
         }
         for station in named {
             let key = Self.key(station)
-            guard let point = points[key], key != selectedKey else { continue }
+            guard let point = points[key], key != selectedKey,
+                  point.x > -40, point.x < size.width + 40, point.y > -20, point.y < size.height + 20 else { continue }
             let isHere = key == hereKey
             let fontSize: CGFloat = style == .card ? 12 : 13
             let label = Text(station.display)
@@ -135,11 +146,28 @@ struct LineMapCanvas: View {
         let text: String?
     }
 
+    /// The next trains each way to reach `targetKey`, which is all a map needs:
+    /// every train on a line at once is too many to read.
+    private func shownTrips(targetKey: String?) -> [TrainTrip] {
+        guard let targetKey else { return [] }
+        return ["N", "S"].flatMap { direction in
+            trips
+                .filter { $0.direction == direction }
+                .compactMap { trip -> (TrainTrip, Date)? in
+                    guard let time = trip.time(at: targetKey), time > now else { return nil }
+                    return (trip, time)
+                }
+                .sorted { $0.1 < $1.1 }
+                .prefix(trainsPerDirection)
+                .map(\.0)
+        }
+    }
+
     /// Each train between the stop it last left and its next one, by time. The
     /// feed only has a train's stops still to come, so the stop it left is the
     /// one before its next along the line, in the direction it's going.
-    private func placedTrains(points: [String: CGPoint], hereKey: String?) -> [PlacedTrain] {
-        trips.compactMap { trip -> PlacedTrain? in
+    private func placedTrains(points: [String: CGPoint], targetKey: String?) -> [PlacedTrain] {
+        shownTrips(targetKey: targetKey).compactMap { trip -> PlacedTrain? in
             guard let next = trip.nextStop(after: now), let nextPoint = points[next.stopId] else { return nil }
             var point = nextPoint
             if let previous = previousStop(before: next.stopId, direction: trip.direction, trip: trip),
@@ -153,7 +181,7 @@ struct LineMapCanvas: View {
                 )
             }
             var text: String? = nil
-            if let hereKey, let time = trip.time(at: hereKey), time > now {
+            if let targetKey, let time = trip.time(at: targetKey), time > now {
                 text = TimeFormatter.formatArrivalTime(time, currentTime: now, fullText: true)
             }
             return PlacedTrain(id: trip.id, point: point, isExpress: trip.isExpress, text: text)
@@ -206,6 +234,24 @@ struct LineMapCanvas: View {
         }
         var seen = Set<String>()
         return tips.filter { count[key($0)] == 1 && seen.insert(key($0)).inserted }
+    }
+
+    /// Each station once, by stop, in line order.
+    static func unique(_ stations: [Station]) -> [Station] {
+        var seen = Set<String>()
+        return stations.filter { seen.insert(key($0)).inserted }
+    }
+
+    /// Points scaled `zoom` times about the middle of the space, then moved by `pan`.
+    static func zoomed(_ points: [String: CGPoint], in size: CGSize, zoom: CGFloat, pan: CGSize) -> [String: CGPoint] {
+        guard zoom != 1 || pan != .zero else { return points }
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        return points.mapValues { point in
+            CGPoint(
+                x: center.x + pan.width + (point.x - center.x) * zoom,
+                y: center.y + pan.height + (point.y - center.y) * zoom
+            )
+        }
     }
 
     /// Projects latitude and longitude onto the space, keeping the line's shape.
