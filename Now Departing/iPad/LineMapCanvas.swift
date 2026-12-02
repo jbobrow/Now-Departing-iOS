@@ -40,11 +40,16 @@ struct LineMapCanvas: View {
     /// Pinch zoom, 1 for the whole line, and how far the zoomed map is panned
     var zoom: CGFloat = 1
     var pan: CGSize = .zero
+    /// Room kept clear around the line at its whole-line size, for what floats over
+    /// the map
+    var contentInsets: EdgeInsets = EdgeInsets()
+    /// The selected stop's card is kept this far inside the edges
+    var selectedContentWidth: CGFloat = 380
 
     var body: some View {
         GeometryReader { proxy in
             let points = Self.zoomed(
-                Self.place(runs.flatMap { $0 }, in: proxy.size, inset: style.inset),
+                Self.place(runs.flatMap { $0 }, in: proxy.size, inset: style.inset, clear: contentInsets),
                 in: proxy.size, zoom: zoom, pan: pan
             )
             let hereKey = here.map(Self.key)
@@ -61,15 +66,19 @@ struct LineMapCanvas: View {
                 }
 
                 if let selectedKey, let point = points[selectedKey], let selectedContent {
-                    let below = point.y < proxy.size.height * 0.55
+                    // Hovers just under the stop, or over it near the bottom, slid
+                    // sideways to stay on screen
+                    let below = point.y < proxy.size.height * 0.6
+                    let half = selectedContentWidth / 2 + 16
+                    let x = min(max(point.x, half), max(half, proxy.size.width - half))
                     Color.clear
                         .frame(width: 1, height: 1)
-                        .position(point)
                         .overlay(alignment: below ? .top : .bottom) {
                             selectedContent
                                 .fixedSize()
-                                .offset(y: below ? 20 : -20)
+                                .offset(x: x - point.x, y: below ? 18 : -18)
                         }
+                        .position(point)
                 }
             }
             .contentShape(Rectangle())
@@ -256,7 +265,7 @@ struct LineMapCanvas: View {
 
     /// Projects latitude and longitude onto the space, keeping the line's shape.
     /// Keyed by stop.
-    static func place(_ stations: [Station], in size: CGSize, inset: CGFloat) -> [String: CGPoint] {
+    static func place(_ stations: [Station], in size: CGSize, inset: CGFloat, clear: EdgeInsets = EdgeInsets()) -> [String: CGPoint] {
         var located: [(id: String, x: Double, y: Double)] = []
         for station in stations {
             guard let lat = station.latitude, let lon = station.longitude else { continue }
@@ -273,11 +282,11 @@ struct LineMapCanvas: View {
         let spanX = max(maxX - minX, 0.0001)
         let spanY = max(maxY - minY, 0.0001)
         let margin = Double(inset)
-        let width = max(Double(size.width) - 2 * margin, 1)
-        let height = max(Double(size.height) - 2 * margin, 1)
+        let width = max(Double(size.width - clear.leading - clear.trailing) - 2 * margin, 1)
+        let height = max(Double(size.height - clear.top - clear.bottom) - 2 * margin, 1)
         let scale = min(width / spanX, height / spanY)
-        let offsetX = margin + (width - spanX * scale) / 2
-        let offsetY = margin + (height - spanY * scale) / 2
+        let offsetX = Double(clear.leading) + margin + (width - spanX * scale) / 2
+        let offsetY = Double(clear.top) + margin + (height - spanY * scale) / 2
 
         var points: [String: CGPoint] = [:]
         for stop in located {

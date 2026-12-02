@@ -63,29 +63,43 @@ struct LineMapView: View {
         return trips.trips.filter { $0.stops.last?.stopId == branchEndKey }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            header
+    private var isCompact: Bool { sizeClass == .compact }
+    private static let panelWidth: CGFloat = 360
 
-            if sizeClass == .compact {
-                // A narrow window: the panel over the map
+    var body: some View {
+        GeometryReader { proxy in
+            let safe = proxy.safeAreaInsets
+            ZStack(alignment: .topLeading) {
+                // The map runs under everything, edge to edge, so nothing clips it;
+                // at its whole-line size it keeps clear of the header and panel
+                map(clear: EdgeInsets(
+                    top: safe.top + (isCompact ? 330 : 84),
+                    leading: safe.leading + (isCompact ? 8 : 40 + Self.panelWidth + 16),
+                    bottom: safe.bottom + 16,
+                    trailing: safe.trailing + (isCompact ? 8 : 24)
+                ), safe: safe)
+                .ignoresSafeArea()
+
                 VStack(alignment: .leading, spacing: 16) {
-                    panel
-                    map
-                }
-            } else {
-                HStack(alignment: .top, spacing: 32) {
+                    header
                     ScrollView(.vertical, showsIndicators: false) {
-                        panel.padding(.bottom, 24)
+                        panel
+                            .padding(16)
                     }
-                    .frame(width: 340)
-                    map
+                    .scrollBounceBehavior(.basedOnSize)
+                    // A sidebar over the map; in a narrow window, a band under the header
+                    .frame(width: isCompact ? nil : Self.panelWidth)
+                    .frame(maxHeight: isCompact ? 240 : .infinity, alignment: .top)
+                    .background(
+                        RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .fill(Color.black.opacity(0.82))
+                    )
                 }
+                .padding(.horizontal, isCompact ? 20 : 40)
+                .padding(.top, 16)
+                .padding(.bottom, isCompact ? 0 : 24)
             }
         }
-        .padding(.horizontal, sizeClass == .compact ? 20 : 40)
-        .padding(.top, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .task(id: line.id) {
@@ -105,6 +119,14 @@ struct LineMapView: View {
     // MARK: - Header
 
     private var header: some View {
+        headerRow
+            .padding(.vertical, 6)
+            .padding(.leading, 6)
+            .padding(.trailing, 16)
+            .background(Capsule().fill(Color.black.opacity(0.82)))
+    }
+
+    private var headerRow: some View {
         HStack(alignment: .center, spacing: 14) {
             Button {
                 dismiss()
@@ -223,35 +245,14 @@ struct LineMapView: View {
     }
 
     private func closestCard(_ station: Station) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(station.display)
-                    .font(DashboardStyle.bold(17))
-                if let hereDistance {
-                    Text("Closest · \(Self.distanceText(hereDistance))")
-                        .font(DashboardStyle.regular(13))
-                        .foregroundStyle(DashboardStyle.secondary)
-                }
-            }
-            directions(at: station)
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(DashboardStyle.card))
-    }
-
-    private func directions(at station: Station) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            ForEach(["N", "S"], id: \.self) { direction in
-                DirectionTimesBox(
-                    line: line,
-                    station: station,
-                    direction: direction,
-                    arrivals: trips.trips.arrivals(at: LineMapCanvas.key(station), direction: direction, after: now),
-                    isLoaded: trips.lastUpdated != nil,
-                    now: now
-                )
-            }
-        }
+        StationDeparturesCard(
+            line: line,
+            station: station,
+            caption: hereDistance.map { "Closest · \(Self.distanceText($0))" } ?? "Closest",
+            trips: trips.trips,
+            isLoaded: trips.lastUpdated != nil,
+            now: now
+        )
     }
 
     private var legend: some View {
@@ -275,7 +276,7 @@ struct LineMapView: View {
 
     // MARK: - Map
 
-    private var map: some View {
+    private func map(clear: EdgeInsets, safe: EdgeInsets) -> some View {
         GeometryReader { proxy in
             LineMapCanvas(
                 runs: runs,
@@ -292,13 +293,19 @@ struct LineMapView: View {
                 selectedContent: selected.map { AnyView(stopPopover($0)) },
                 trainsPerDirection: 2,
                 zoom: zoom,
-                pan: pan
+                pan: pan,
+                contentInsets: clear,
+                selectedContentWidth: 400
             )
-            .clipped()
             .simultaneousGesture(magnify(in: proxy.size))
             .simultaneousGesture(drag)
             .overlay(alignment: .bottomTrailing) {
-                zoomButtons(in: proxy.size)
+                zoomButtons(in: proxy.size, around: CGPoint(
+                    x: (clear.leading + proxy.size.width - clear.trailing) / 2,
+                    y: (clear.top + proxy.size.height - clear.bottom) / 2
+                ))
+                .padding(.trailing, safe.trailing + 12)
+                .padding(.bottom, safe.bottom + 12)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -350,9 +357,9 @@ struct LineMapView: View {
         }
     }
 
-    private func zoomButtons(in size: CGSize) -> some View {
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        return VStack(spacing: 0) {
+    /// Plus and minus zoom about `center`, the middle of the open part of the map.
+    private func zoomButtons(in size: CGSize, around center: CGPoint) -> some View {
+        VStack(spacing: 0) {
             zoomButton("plus", label: "Zoom in") {
                 withAnimation(.easeOut(duration: 0.25)) {
                     setZoom(zoom * 1.6, about: center, from: (zoom: zoom, pan: pan), in: size)
@@ -371,7 +378,6 @@ struct LineMapView: View {
             .disabled(zoom == 1)
         }
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DashboardStyle.card))
-        .padding(12)
     }
 
     private func zoomButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
@@ -386,39 +392,24 @@ struct LineMapView: View {
         .accessibilityLabel(label)
     }
 
-    /// What a tapped stop shows: its transfers and both directions' next trains.
+    /// What a tapped stop shows, floating by it: drawn like a Nearby station, with
+    /// its transfers and both directions' next trains.
     private func stopPopover(_ station: Station) -> some View {
-        let transfers = stationDataManager.transfers(at: station, from: line.id)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 8) {
-                Text(station.display)
-                    .font(DashboardStyle.bold(17))
-                    .lineLimit(1)
-                ForEach(transfers, id: \.self) { id in
-                    DashboardLineBullet(line: SubwayLineFactory.line(for: id), size: 22)
-                }
-                Spacer(minLength: 8)
-                Button {
-                    selectedKey = nil
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(DashboardStyle.secondary)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close")
-            }
-            .frame(width: 312)
-            directions(at: station)
-                .frame(width: 312)
-        }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .padding(.bottom, 16)
+        StationDeparturesCard(
+            line: line,
+            station: station,
+            trips: trips.trips,
+            isLoaded: trips.lastUpdated != nil,
+            now: now,
+            onClose: { selectedKey = nil }
+        )
+        .frame(width: 368)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color(red: 44 / 255, green: 44 / 255, blue: 46 / 255))
+                .fill(DashboardStyle.card)
                 .shadow(color: .black.opacity(0.6), radius: 24, y: 12)
         )
     }
@@ -431,82 +422,6 @@ struct LineMapView: View {
 }
 
 // MARK: - Pieces
-
-/// One direction at a station: where it goes, the next train and the ones after.
-/// Opens that direction's departures; the heart saves it as a favorite.
-struct DirectionTimesBox: View {
-    let line: SubwayLine
-    let station: Station
-    let direction: String
-    let arrivals: [StopArrival]
-    let isLoaded: Bool
-    let now: Date
-
-    @EnvironmentObject var stationDataManager: StationDataManager
-    @EnvironmentObject var favoritesManager: FavoritesManager
-
-    private var favorite: FavoriteItem? {
-        favoritesManager.favorites.first {
-            $0.lineId == line.id && $0.stationName == station.name && $0.direction == direction
-        }
-    }
-
-    var body: some View {
-        NavigationLink(value: NavigationRoute.times(line, station, direction)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(DirectionHelper.getDestination(for: line.id, direction: direction))
-                    .font(DashboardStyle.bold(15))
-                    .lineLimit(1)
-                    .padding(.trailing, 30)
-                Text(DirectionHelper.getToTerminalStation(for: line.id, direction: direction, stationDataManager: stationDataManager))
-                    .font(DashboardStyle.regular(12))
-                    .foregroundStyle(DashboardStyle.secondary)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    if let next = arrivals.first, next.isExpress {
-                        ExpressDiamond(color: line.bg_color, size: 9)
-                    }
-                    Text(arrivals.first.map { TimeFormatter.formatArrivalTime($0.time, currentTime: now, fullText: true) } ?? (isLoaded ? "—" : " "))
-                        .font(DashboardStyle.bold(22))
-                        .monospacedDigit()
-                }
-                .padding(.top, 6)
-                Text(arrivals.dropFirst().prefix(2).map { TimeFormatter.formatAdditionalTime($0.time, currentTime: now) }.joined(separator: ", "))
-                    .font(DashboardStyle.regular(13))
-                    .foregroundStyle(DashboardStyle.secondary)
-                    .monospacedDigit()
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06)))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .overlay(alignment: .topTrailing) {
-            Button {
-                if let favorite {
-                    favoritesManager.removeFavorite(favorite: favorite)
-                } else {
-                    favoritesManager.addFavorite(
-                        lineId: line.id,
-                        stationName: station.name,
-                        stationDisplay: station.display,
-                        direction: direction,
-                        gtfsStopId: station.gtfsStopId
-                    )
-                }
-            } label: {
-                Image(systemName: favorite == nil ? "heart" : "heart.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(favorite == nil ? DashboardStyle.secondary : Color.pink)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(favorite == nil ? "Add to Favorites" : "Remove from Favorites")
-        }
-    }
-}
 
 struct ChipOption: Identifiable {
     let id: String
