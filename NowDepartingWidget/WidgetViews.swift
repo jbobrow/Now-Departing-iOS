@@ -70,11 +70,7 @@ struct SmallWidgetView: View {
                 // Top row: Line badge and update time
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .top) {
-                        Text(line.label)
-                            .font(.custom("HelveticaNeue-Bold", size: 28))
-                            .foregroundColor(line.fg_color)
-                            .frame(width: 44, height: 44)
-                            .background(Circle().fill(line.bg_color))
+                        WidgetLineBullet(line: line, size: 44, fontSize: 28)
 
                         Spacer()
 
@@ -178,11 +174,7 @@ struct MediumWidgetView: View {
                     // Left side - Line and station info
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Text(line.label)
-                                .font(.custom("HelveticaNeue-Bold", size: 32))
-                                .foregroundColor(line.fg_color)
-                                .frame(width: 48, height: 48)
-                                .background(Circle().fill(line.bg_color))
+                            WidgetLineBullet(line: line, size: 48, fontSize: 32)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(favorite.stationDisplay)
@@ -298,11 +290,7 @@ struct SingleFavoriteLargeView: View {
         VStack(spacing: 16) {
             // Header
             HStack(alignment: .top, spacing: 12) {
-                Text(line.label)
-                    .font(.custom("HelveticaNeue-Bold", size: 50))
-                    .foregroundColor(line.fg_color)
-                    .frame(width: 72, height: 72)
-                    .background(Circle().fill(line.bg_color))
+                WidgetLineBullet(line: line, size: 72, fontSize: 50)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(favorite.stationDisplay)
@@ -447,11 +435,7 @@ struct FavoriteRowView: View {
 
         HStack(spacing: 12) {
             // Line badge
-            Text(line.label)
-                .font(.custom("HelveticaNeue-Bold", size: 28))
-                .foregroundColor(line.fg_color)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(line.bg_color))
+            WidgetLineBullet(line: line, size: 44, fontSize: 28)
 
             // Station info
             VStack(alignment: .leading, spacing: 2) {
@@ -606,6 +590,7 @@ struct RelativeTimeView: View {
 /// closest station's trains.
 struct ExtraLargeWidgetView: View {
     var entry: TrainEntry
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     private static let card = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
     private static let secondary = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
@@ -678,7 +663,7 @@ struct ExtraLargeWidgetView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Self.card))
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(cardFill))
     }
 
     // MARK: Closest station
@@ -737,17 +722,19 @@ struct ExtraLargeWidgetView: View {
         .padding(.leading, 8)
         .padding(.trailing, 14)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Self.card))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(cardFill))
     }
 
     // MARK: Pieces
 
     private func bullet(_ line: SubwayLine, size: CGFloat) -> some View {
-        Text(line.label)
-            .font(.custom("HelveticaNeue-Bold", size: size * 0.67))
-            .foregroundColor(line.fg_color)
-            .frame(width: size, height: size)
-            .background(Circle().fill(line.bg_color))
+        WidgetLineBullet(line: line, size: size)
+    }
+
+    /// The cards' fill: the dashboard's dark gray in full color; tinted and clear
+    /// Home Screens draw it in their tint, so there it's a faint wash instead.
+    private var cardFill: Color {
+        renderingMode == .fullColor ? Self.card : Color.white.opacity(0.1)
     }
 
     /// The two trains after the next, like "6m, 12m"
@@ -763,6 +750,35 @@ struct ExtraLargeWidgetView: View {
             Link(destination: url) { content }
         } else {
             content
+        }
+    }
+}
+
+// MARK: - Line Bullet
+
+/// A line's circle. Tinted and clear Home Screens draw a widget in a single tint,
+/// where a filled circle would swallow its letter, so there it's drawn as an
+/// outline in the accent tint instead.
+struct WidgetLineBullet: View {
+    let line: SubwayLine
+    let size: CGFloat
+    var fontSize: CGFloat? = nil
+
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        if renderingMode == .fullColor {
+            Text(line.label)
+                .font(.custom("HelveticaNeue-Bold", size: fontSize ?? size * 0.67))
+                .foregroundColor(line.fg_color)
+                .frame(width: size, height: size)
+                .background(Circle().fill(line.bg_color))
+        } else {
+            Text(line.label)
+                .font(.custom("HelveticaNeue-Bold", size: fontSize ?? size * 0.67))
+                .frame(width: size, height: size)
+                .overlay(Circle().strokeBorder(lineWidth: max(1.5, size * 0.06)))
+                .widgetAccentable()
         }
     }
 }

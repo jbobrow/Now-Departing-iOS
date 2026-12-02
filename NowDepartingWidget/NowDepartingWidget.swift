@@ -100,11 +100,43 @@ struct SelectFavoriteIntent: WidgetConfigurationIntent {
     @Parameter(title: "Second Station")
     var secondFavorite: FavoriteAppEntity?
 
-    @Parameter(title: "Third Station (Large Widget)")
+    @Parameter(title: "Third Station")
     var thirdFavorite: FavoriteAppEntity?
 
-    @Parameter(title: "Fourth Station (Large Widget)")
+    @Parameter(title: "Fourth Station")
     var fourthFavorite: FavoriteAppEntity?
+
+    /// Extra large only: the trains at the station the app last found closest
+    @Parameter(title: "Closest Station", default: true)
+    var showsClosestStation: Bool
+
+    /// Each size offers only the stations it has room for: one small, two medium,
+    /// four large, and three plus the closest station extra large (iPad).
+    static var parameterSummary: some ParameterSummary {
+        When(widgetFamily: .equalTo, .systemSmall) {
+            Summary("Show \(\.$favorite)")
+        } otherwise: {
+            When(widgetFamily: .equalTo, .systemMedium) {
+                Summary("Show \(\.$favorite)") {
+                    \.$secondFavorite
+                }
+            } otherwise: {
+                When(widgetFamily: .equalTo, .systemExtraLarge) {
+                    Summary("Show \(\.$favorite)") {
+                        \.$secondFavorite
+                        \.$thirdFavorite
+                        \.$showsClosestStation
+                    }
+                } otherwise: {
+                    Summary("Show \(\.$favorite)") {
+                        \.$secondFavorite
+                        \.$thirdFavorite
+                        \.$fourthFavorite
+                    }
+                }
+            }
+        }
+    }
 }
 
 // MARK: - Widget Entry
@@ -291,7 +323,9 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
                 let (trains, express, _, _) = await fetchTrainTimesAsync(for: extra)
                 extraData.append(FavoriteTrainData(favoriteItem: extra, nextTrains: trains, expressTrains: express))
             }
-            nearbyStation = await fetchNearbyStation()
+            if configuration.showsClosestStation {
+                nearbyStation = await fetchNearbyStation()
+            }
         }
 
         let currentDate = Date()
