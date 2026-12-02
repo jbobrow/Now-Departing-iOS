@@ -148,6 +148,8 @@ struct FavoriteTile: View {
                         .minimumScaleFactor(0.6)
                         .monospacedDigit()
                 }
+                // Times centered under the station; the diamond rides with the time
+                .frame(maxWidth: .infinity)
                 .padding(.top, 10)
 
                 Text(laterText)
@@ -155,6 +157,7 @@ struct FavoriteTile: View {
                     .foregroundStyle(DashboardStyle.secondary)
                     .lineLimit(1)
                     .monospacedDigit()
+                    .frame(maxWidth: .infinity)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
