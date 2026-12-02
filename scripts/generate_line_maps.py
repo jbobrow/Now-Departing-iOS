@@ -10,10 +10,11 @@ installed app downloads that file and expects its current shape.
 Usage (from the repo root):
     python3 scripts/generate_line_maps.py [--gtfs scripts/gtfs.zip]
 
-Output, by line: the line drawn as runs of stops, each a list of GTFS parent
-stop IDs from stations.json, north end first. A line without branches is one
-run; the 5, for example, is a trunk plus a run for each branch. Consecutive
-runs meet at a shared stop.
+Output: "runs", by line, the line drawn as runs of stops, each a list of GTFS
+parent stop IDs from stations.json, north end first. A line without branches is
+one run; the 5, for example, is a trunk plus a run for each branch. Consecutive
+runs meet at a shared stop. And "boroughs", each stop's borough from the MTA's
+Stations.csv (M, Bx, Bk, Q, SI), for grouping a line's stations.
 
 How: every scheduled trip on the line is reduced to the stops that line has in
 stations.json. Stop patterns run by fewer than MIN_TRIPS trips a week are
@@ -44,6 +45,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gtfs", default="scripts/gtfs.zip")
     ap.add_argument("--stations", default="Shared/stations.json")
+    ap.add_argument("--station-list", default="scripts/Stations.csv")
     ap.add_argument("--output", default="Now Departing/lineMaps.json")
     args = ap.parse_args()
 
@@ -90,8 +92,15 @@ def main():
         edges = drop_shortcuts(edges, order[line])
         result[line] = runs(edges, order[line])
 
+    boroughs = {}
+    with open(args.station_list, encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            boroughs[row["GTFS Stop ID"]] = row["Borough"]
+    drawn = {s for rs in result.values() for r in rs for s in r}
+    boroughs = {stop: boroughs[stop] for stop in sorted(drawn) if stop in boroughs}
+
     with open(args.output, "w") as f:
-        json.dump(result, f, indent=1)
+        json.dump({"runs": result, "boroughs": boroughs}, f, indent=1)
         f.write("\n")
     for line, rs in result.items():
         missing = set(order[line]) - {s for r in rs for s in r}

@@ -15,27 +15,60 @@ struct DashboardFavoritesRow: View {
     @EnvironmentObject var favoritesManager: FavoritesManager
     @StateObject private var trainData = FavoriteTrainDataManager()
     @State private var showingAddFavorite = false
+    /// Removing and reordering (E4), started from a favorite's menu
+    @State private var isEditing = false
 
     private var spacing: CGFloat { layout.isCompact ? 12 : 16 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DashboardSectionHeader(
-                title: "Favorites",
-                note: trainData.updatedNote(for: favoritesManager.favorites, currentTime: currentTime)
-            )
+            if isEditing {
+                HStack(alignment: .center, spacing: 12) {
+                    DashboardSectionHeader(title: "Favorites")
+                        .fixedSize()
+                    Text("Drag to reorder. The widget shows them in this order.")
+                        .font(DashboardStyle.regular(13))
+                        .foregroundStyle(DashboardStyle.secondary)
+                    Spacer(minLength: 8)
+                    Button {
+                        withAnimation { isEditing = false }
+                    } label: {
+                        Text("Done")
+                            .font(DashboardStyle.bold(15))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 22)
+                            .frame(height: 44)
+                            .background(Capsule().fill(Color.blue))
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                DashboardSectionHeader(
+                    title: "Favorites",
+                    note: trainData.updatedNote(for: favoritesManager.favorites, currentTime: currentTime)
+                )
+            }
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: spacing) {
-                    ForEach(favoritesManager.favorites) { favorite in
+                    ForEach(Array(favoritesManager.favorites.enumerated()), id: \.element.id) { index, favorite in
                         FavoriteTile(
                             favorite: favorite,
                             arrivals: trainData.getTrainData(for: favorite),
                             isLoaded: trainData.isLoaded(for: favorite),
                             heroSize: layout.heroTime,
                             isCompact: layout.isCompact,
-                            currentTime: currentTime
+                            currentTime: currentTime,
+                            isEditing: isEditing,
+                            jiggle: index.isMultiple(of: 2) ? -0.7 : 0.7,
+                            onEdit: { withAnimation { isEditing = true } }
                         )
+                        .draggable(favorite.id)
+                        .dropDestination(for: String.self) { ids, _ in
+                            guard isEditing, let id = ids.first else { return false }
+                            move(id, to: favorite.id)
+                            return true
+                        }
                         // Three tiles fill the row beside the add tile; more scroll
                         .containerRelativeFrame(.horizontal) { length, _ in
                             max(220, (length - layout.addTileWidth - 3 * spacing) / 3)
@@ -46,10 +79,16 @@ struct DashboardFavoritesRow: View {
                     if favoritesManager.favorites.isEmpty {
                         AddFavoriteTile(title: "Add a train you take often") { showingAddFavorite = true }
                             .containerRelativeFrame(.horizontal)
+                            .popover(isPresented: $showingAddFavorite, arrowEdge: .top) {
+                                AddFavoritePopover()
+                            }
                     } else {
                         AddFavoriteTile { showingAddFavorite = true }
                             .frame(width: layout.addTileWidth)
                             .frame(maxHeight: .infinity)
+                            .popover(isPresented: $showingAddFavorite, arrowEdge: .top) {
+                                AddFavoritePopover()
+                            }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -66,10 +105,18 @@ struct DashboardFavoritesRow: View {
                 refresh(force: true)
             }
         }
-        .sheet(isPresented: $showingAddFavorite, onDismiss: { refresh() }) {
-            // Until the add-a-favorite popover (D5) lands: the iPhone's line
-            // browser, where every departure screen has a favorite button
-            LinesBrowseView()
+
+    }
+
+    /// Puts the favorite `id` where `target` is.
+    private func move(_ id: String, to target: String) {
+        let favorites = favoritesManager.favorites
+        guard id != target,
+              let from = favorites.firstIndex(where: { $0.id == id }),
+              let to = favorites.firstIndex(where: { $0.id == target }) else { return }
+        withAnimation {
+            // Same sense as a list's move: the index before the move, past the target when moving later
+            favoritesManager.reorderFavorites(from: IndexSet(integer: from), to: to > from ? to + 1 : to)
         }
     }
 
@@ -88,6 +135,11 @@ struct FavoriteTile: View {
     let heroSize: CGFloat
     let isCompact: Bool
     let currentTime: Date
+    var isEditing: Bool = false
+    /// Degrees each tile rocks while editing, alternating so the row wobbles
+    var jiggle: Double = 0.7
+    var onEdit: (() -> Void)? = nil
+    @State private var rocking = false
 
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var serviceAlertsManager: ServiceAlertsManager
@@ -118,7 +170,53 @@ struct FavoriteTile: View {
     }
 
     var body: some View {
-        NavigationLink(value: NavigationRoute.times(line, station, favorite.direction)) {
+        if isEditing {
+            tile
+                .rotationEffect(.degrees(rocking ? jiggle : -jiggle))
+                .overlay(alignment: .topLeading) {
+                    Button {
+                        withAnimation { favoritesManager.removeFavorite(favorite: favorite) }
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.system(size: 15, weight: .heavy))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Color(white: 0.39)))
+                            .overlay(Circle().strokeBorder(Color.black, lineWidth: 3))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: -14, y: -14)
+                    .accessibilityLabel("Remove \(favorite.lineId) at \(favorite.stationDisplay)")
+                }
+                .onAppear {
+                    withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) {
+                        rocking = true
+                    }
+                }
+                .onDisappear { rocking = false }
+        } else {
+            NavigationLink(value: NavigationRoute.times(line, station, favorite.direction)) {
+                tile
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                if let onEdit {
+                    Button(action: onEdit) {
+                        Label("Edit Favorites", systemImage: "arrow.left.arrow.right")
+                    }
+                }
+                Button(role: .destructive) {
+                    favoritesManager.removeFavorite(favorite: favorite)
+                } label: {
+                    Label("Remove from Favorites", systemImage: "heart.slash")
+                }
+            }
+        }
+    }
+
+    private var tile: some View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
                     DashboardLineBullet(
@@ -168,14 +266,5 @@ struct FavoriteTile: View {
                     .fill(DashboardStyle.card)
             )
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button(role: .destructive) {
-                favoritesManager.removeFavorite(favorite: favorite)
-            } label: {
-                Label("Remove from Favorites", systemImage: "heart.slash")
-            }
-        }
     }
 }

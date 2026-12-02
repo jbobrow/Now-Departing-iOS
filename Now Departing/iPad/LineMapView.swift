@@ -23,6 +23,8 @@ struct LineMapView: View {
     /// Stop of the branch end picked under "Show trains to"; nil for all
     @State private var branchEndKey: String?
     @State private var showingAlerts = false
+    /// The line's stations as a list (E3) instead of its map
+    @State private var showsStations = false
     @State private var now = Date()
     /// Pinch zoom and pan; 1 and zero show the whole line
     @State private var zoom: CGFloat = 1
@@ -75,17 +77,31 @@ struct LineMapView: View {
             ZStack(alignment: .topLeading) {
                 // The map runs under everything, edge to edge, so nothing clips it;
                 // at its whole-line size it keeps clear of the header and panel
-                map(clear: EdgeInsets(
-                    top: safe.top + (isCompact ? 330 : 84),
-                    leading: safe.leading + (isCompact ? 8 : 40 + Self.panelWidth + 16),
-                    bottom: safe.bottom + 16,
-                    trailing: safe.trailing + (isCompact ? 8 : 24)
-                ), safe: safe)
-                .ignoresSafeArea()
+                if !showsStations {
+                    map(clear: EdgeInsets(
+                        top: safe.top + (isCompact ? 330 : 84),
+                        leading: safe.leading + (isCompact ? 8 : 40 + Self.panelWidth + 16),
+                        bottom: safe.bottom + 16,
+                        trailing: safe.trailing + (isCompact ? 8 : 24)
+                    ), safe: safe)
+                    .ignoresSafeArea()
+                }
 
                 VStack(alignment: .leading, spacing: 16) {
                     header
-                    if isCompact {
+                    if showsStations {
+                        LineStationList(
+                            line: line,
+                            runs: runs,
+                            here: here,
+                            hereCaption: hereDistance.map { "Closest · \(Self.distanceText($0))" } ?? "Closest",
+                            trips: trips.trips,
+                            isLoaded: trips.lastUpdated != nil,
+                            now: now,
+                            columns: isCompact ? 1 : 2
+                        )
+                        .padding(.top, 8)
+                    } else if isCompact {
                         // A narrow window: a band under the header
                         sidebar(ScrollView(.vertical, showsIndicators: false) { panel.padding(16) })
                             .frame(height: 240)
@@ -98,7 +114,9 @@ struct LineMapView: View {
                         }
                         .frame(width: Self.panelWidth)
                     }
-                    Spacer(minLength: 0)
+                    if !showsStations {
+                        Spacer(minLength: 0)
+                    }
                 }
                 .padding(.horizontal, isCompact ? 20 : 40)
                 .padding(.top, 16)
@@ -173,6 +191,8 @@ struct LineMapView: View {
             }
 
             Spacer(minLength: 8)
+
+            MapStationsSwitch(showsStations: $showsStations)
 
             if let note = TimeFormatter.updatedNote(lastUpdated: trips.lastUpdated, isOffline: trips.isOffline, currentTime: now) {
                 Text(note)
@@ -508,5 +528,32 @@ struct FlowLayout: Layout {
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
         }
+    }
+}
+
+/// Map or Stations, for a line's screen.
+struct MapStationsSwitch: View {
+    @Binding var showsStations: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            option("Map", isOn: !showsStations) { showsStations = false }
+            option("Stations", isOn: showsStations) { showsStations = true }
+        }
+        .padding(2)
+        .background(Capsule().fill(DashboardStyle.fill))
+    }
+
+    private func option(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(DashboardStyle.medium(15))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .frame(height: 40)
+                .background(Capsule().fill(isOn ? Color(white: 0.39) : Color.clear))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
