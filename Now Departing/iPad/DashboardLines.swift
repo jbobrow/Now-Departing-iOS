@@ -37,25 +37,27 @@ struct DashboardLinesSection: View {
         VStack(alignment: .leading, spacing: 10) {
             DashboardSectionHeader(title: "Lines")
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 14) {
-                    if layout == .landscape {
-                        grid
-                        routeCard(mapHeight: 220)
-                    } else {
-                        HStack(alignment: .top, spacing: layout.isCompact ? 24 : 32) {
-                            grid
-                                .frame(width: 4 * layout.lineCircle + 3 * 16)
-                            routeCard(mapHeight: layout.isCompact ? 368 : 460)
-                        }
-                    }
-
-                    SignatureButton { showAbout = true }
-                        .padding(.top, 28)
-                        .padding(.bottom, 44)   // clear of the home indicator
+            // Sized to fit the column without scrolling: the map gives up height
+            // first when space is short, and the signature sits at the bottom
+            if layout == .landscape {
+                grid
+                    .padding(.bottom, 4)
+                routeCard(mapHeight: 220)
+                    .layoutPriority(1)
+            } else {
+                HStack(alignment: .top, spacing: layout.isCompact ? 24 : 32) {
+                    grid
+                        .frame(width: 4 * layout.lineCircle + 3 * 16)
+                    routeCard(mapHeight: layout.isCompact ? 368 : 460)
                 }
+                .layoutPriority(1)
             }
-            .scrollBounceBehavior(.basedOnSize)
+
+            Spacer(minLength: 12)
+
+            SignatureButton { showAbout = true }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 36)   // clear of the home indicator
         }
         .sheet(isPresented: $showAbout) {
             AboutView(app: .nowDeparting) { EmptyView() }
@@ -107,7 +109,7 @@ struct DashboardLinesSection: View {
             }
 
             RouteMapView(runs: LineMaps.runs(for: selectedLineId, stations: stations), color: selectedLine.bg_color, here: here)
-                .frame(height: mapHeight)
+                .frame(minHeight: 140, maxHeight: mapHeight)
                 .accessibilityLabel("Map of the \(selectedLine.label) line")
         }
         .padding(.vertical, 20)
