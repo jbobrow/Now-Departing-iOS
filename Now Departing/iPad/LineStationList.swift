@@ -3,7 +3,7 @@
 //  Now Departing
 //
 //  A line's stations as a list (E3), the Stations half of a line's screen:
-//  the closest station's next trains, then every stop by borough on the line
+//  the closest station's next trains beside every stop drawn on the line
 //  itself, with the lines you can change to.
 //
 
@@ -20,51 +20,60 @@ struct LineStationList: View {
     var columns: Int = 2
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 28) {
-                if let here {
-                    StationDeparturesCard(
-                        line: line,
-                        station: here,
-                        caption: hereCaption,
-                        trips: trips,
-                        isLoaded: isLoaded,
-                        now: now
-                    )
-                    .frame(maxWidth: 640, alignment: .leading)
+        let list = LineStationSection.whole(runs)
+        if columns > 1 {
+            // Times on the left; every stop down the right, one continuous line
+            HStack(alignment: .top, spacing: 40) {
+                VStack(alignment: .leading, spacing: 0) {
+                    closestCard
                 }
+                .frame(width: 400, alignment: .topLeading)
 
-                let sections = LineStationSection.sections(for: runs)
-                HStack(alignment: .top, spacing: 36) {
-                    ForEach(0..<columns, id: \.self) { column in
-                        VStack(alignment: .leading, spacing: 24) {
-                            ForEach(LineStationSection.split(sections, into: columns).at(column) ?? []) { section in
-                                sectionView(section)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                    }
+                ScrollView(.vertical, showsIndicators: false) {
+                    stops(list).padding(.bottom, 40)
                 }
+                .overlay(alignment: .bottom) { ColumnBottomFade(height: 50) }
             }
-            .padding(.bottom, 40)
+        } else {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 28) {
+                    closestCard
+                    stops(list)
+                }
+                .padding(.bottom, 40)
+            }
         }
     }
 
-    private func sectionView(_ section: LineStationSection) -> some View {
+    @ViewBuilder
+    private var closestCard: some View {
+        if let here {
+            StationDeparturesCard(
+                line: line,
+                station: here,
+                caption: hereCaption,
+                trips: trips,
+                isLoaded: isLoaded,
+                now: now
+            )
+        }
+    }
+
+    private func stops(_ list: LineStationSection) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(section.name.uppercased()) · \(section.stations.count) STATIONS")
+            Text("\(list.stations.count) STATIONS")
                 .font(DashboardStyle.medium(13))
                 .tracking(0.6)
                 .foregroundStyle(DashboardStyle.secondary)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(Array(section.stations.enumerated()), id: \.offset) { index, station in
+            ForEach(Array(list.stations.enumerated()), id: \.offset) { index, station in
                 NavigationLink(value: DashboardRoute.station(station)) {
                     LineStopRow(
                         line: line,
                         station: station,
                         isHere: here.map(LineMapCanvas.key) == LineMapCanvas.key(station),
-                        joinsAbove: index > 0 && section.joined.at(index - 1) == true,
-                        joinsBelow: section.joined.at(index) == true
+                        joinsAbove: index > 0 && list.joined.at(index - 1) == true,
+                        joinsBelow: list.joined.at(index) == true
                     )
                 }
                 .buttonStyle(.plain)
@@ -73,17 +82,14 @@ struct LineStationList: View {
     }
 }
 
-/// A run of a line's stations in one borough.
-struct LineStationSection: Identifiable {
-    let id: Int
-    let name: String
+/// A line's stations in order, each once.
+struct LineStationSection {
     let stations: [Station]
     /// Whether each station is next to the one after it along the line; false
     /// where a branch ends and the list carries on with another
     let joined: [Bool]
 
-    /// The line's stations in order, each once, cut where the borough changes.
-    static func sections(for runs: [[Station]]) -> [LineStationSection] {
+    static func whole(_ runs: [[Station]]) -> LineStationSection {
         var adjacent = Set<String>()
         for run in runs {
             for (a, b) in zip(run, run.dropFirst()) {
@@ -92,42 +98,10 @@ struct LineStationSection: Identifiable {
             }
         }
         let stations = LineMapCanvas.unique(runs.flatMap { $0 })
-        var sections: [LineStationSection] = []
-        var current: [Station] = []
-        var currentName = ""
-        func close() {
-            guard !current.isEmpty else { return }
-            let joined = current.indices.map { i in
-                i + 1 < current.count && adjacent.contains(LineMapCanvas.key(current[i]) + ">" + LineMapCanvas.key(current[i + 1]))
-            }
-            sections.append(LineStationSection(id: sections.count, name: currentName, stations: current, joined: joined))
-            current = []
+        let joined = stations.indices.map { i in
+            i + 1 < stations.count && adjacent.contains(LineMapCanvas.key(stations[i]) + ">" + LineMapCanvas.key(stations[i + 1]))
         }
-        for station in stations {
-            let name = LineMaps.borough(of: station) ?? "Stations"
-            if name != currentName { close(); currentName = name }
-            current.append(station)
-        }
-        close()
-        return sections
-    }
-
-    /// Sections spread over `count` columns in order, about even by stations.
-    static func split(_ sections: [LineStationSection], into count: Int) -> [[LineStationSection]] {
-        guard count > 1 else { return [sections] }
-        let total = sections.reduce(0) { $0 + $1.stations.count + 2 }
-        var columns: [[LineStationSection]] = [[]]
-        var filled = 0
-        for section in sections {
-            let size = section.stations.count + 2
-            if columns.count < count, filled > 0, filled + size / 2 > total * columns.count / count {
-                columns.append([])
-            }
-            columns[columns.count - 1].append(section)
-            filled += size
-        }
-        while columns.count < count { columns.append([]) }
-        return columns
+        return LineStationSection(stations: stations, joined: joined)
     }
 }
 
