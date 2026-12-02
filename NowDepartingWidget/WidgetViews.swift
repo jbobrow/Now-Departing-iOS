@@ -24,7 +24,7 @@ struct NowDepartingWidgetEntryView: View {
             case .systemLarge:
                 LargeWidgetView(entry: entry)
             case .systemExtraLarge:
-                LargeWidgetView(entry: entry)
+                ExtraLargeWidgetView(entry: entry)
             case .accessoryCircular, .accessoryRectangular, .accessoryInline:
                 SmallWidgetView(entry: entry)
             @unknown default:
@@ -596,6 +596,173 @@ struct RelativeTimeView: View {
                 .multilineTextAlignment(.center)
         } else {
             Text(date, style: .relative)
+        }
+    }
+}
+
+// MARK: - Extra Large Widget View (iPad)
+
+/// The dashboard's top half on the Home Screen: up to three favorites, then the
+/// closest station's trains.
+struct ExtraLargeWidgetView: View {
+    var entry: TrainEntry
+
+    private static let card = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
+    private static let secondary = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
+
+    var body: some View {
+        if entry.favorites.isEmpty && entry.nearby == nil {
+            VStack(spacing: 12) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 48))
+                    .foregroundColor(.yellow)
+                Text("Add a favorite in the app")
+                    .font(.custom("HelveticaNeue-Bold", size: 20))
+                    .foregroundColor(.white)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                if !entry.favorites.isEmpty {
+                    HStack(spacing: 12) {
+                        ForEach(Array(entry.favorites.prefix(3).enumerated()), id: \.offset) { _, data in
+                            linked(favoriteTile(data), to: data.favoriteItem.widgetURL)
+                        }
+                    }
+                    .frame(maxHeight: entry.nearby == nil ? .infinity : nil)
+                }
+                if let nearby = entry.nearby, !nearby.rows.isEmpty {
+                    nearbySection(nearby)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    // MARK: Favorites
+
+    private func favoriteTile(_ data: FavoriteTrainData) -> some View {
+        let favorite = data.favoriteItem
+        let line = getSubwayLine(for: favorite.lineId)
+        return VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                bullet(line, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(favorite.stationDisplay)
+                        .font(.custom("HelveticaNeue-Bold", size: 13))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text(TerminalStationsHelper.getToTerminalStation(for: favorite.lineId, direction: favorite.direction))
+                        .font(.custom("HelveticaNeue", size: 12))
+                        .foregroundColor(Self.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 2)
+            // Times centered, like the dashboard's tiles
+            if let first = data.nextTrains.first {
+                DynamicTrainTimeView(arrivalDate: first, entryDate: entry.date, fullText: true, isExpress: data.isExpress(first), lineColor: line.bg_color, fontSize: 34)
+                    .font(.custom("HelveticaNeue-Bold", size: 34))
+                    .foregroundColor(.white)
+            } else {
+                Text("--")
+                    .font(.custom("HelveticaNeue-Bold", size: 34))
+                    .foregroundColor(Self.secondary)
+            }
+            Text(laterText(data.nextTrains))
+                .font(.custom("HelveticaNeue", size: 12))
+                .foregroundColor(Self.secondary)
+                .monospacedDigit()
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Self.card))
+    }
+
+    // MARK: Closest station
+
+    private func nearbySection(_ nearby: NearbyWidgetStation) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(nearby.name)
+                    .font(.custom("HelveticaNeue-Bold", size: 17))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                RelativeTimeView(date: entry.lastUpdated, prefix: "Updated")
+                    .font(.custom("HelveticaNeue", size: 12))
+                    .foregroundColor(Self.secondary)
+                    .frame(maxWidth: 200, alignment: .trailing)
+            }
+            .padding(.top, 4)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.white).frame(height: 2)
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(Array(nearby.rows.enumerated()), id: \.offset) { _, row in
+                    linked(nearbyRow(row), to: row.url)
+                }
+            }
+        }
+    }
+
+    private func nearbyRow(_ row: NearbyWidgetRow) -> some View {
+        let line = getSubwayLine(for: row.lineId)
+        return HStack(spacing: 10) {
+            bullet(line, size: 34)
+            Text(TerminalStationsHelper.getToTerminalStation(for: row.lineId, direction: row.direction))
+                .font(.custom("HelveticaNeue-Bold", size: 15))
+                .foregroundColor(.white)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 0) {
+                if let first = row.trains.first {
+                    DynamicTrainTimeView(arrivalDate: first, entryDate: entry.date, fullText: true, isExpress: row.isExpress(first), lineColor: line.bg_color, fontSize: 22)
+                        .font(.custom("HelveticaNeue-Bold", size: 22))
+                        .foregroundColor(.white)
+                } else {
+                    Text("--")
+                        .font(.custom("HelveticaNeue-Bold", size: 22))
+                        .foregroundColor(Self.secondary)
+                }
+                Text(laterText(row.trains))
+                    .font(.custom("HelveticaNeue", size: 12))
+                    .foregroundColor(Self.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 14)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Self.card))
+    }
+
+    // MARK: Pieces
+
+    private func bullet(_ line: SubwayLine, size: CGFloat) -> some View {
+        Text(line.label)
+            .font(.custom("HelveticaNeue-Bold", size: size * 0.67))
+            .foregroundColor(line.fg_color)
+            .frame(width: size, height: size)
+            .background(Circle().fill(line.bg_color))
+    }
+
+    /// The two trains after the next, like "6m, 12m"
+    private func laterText(_ trains: [Date]) -> String {
+        trains.dropFirst().prefix(2)
+            .map { "\(max(1, Int($0.timeIntervalSince(entry.date)) / 60))m" }
+            .joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private func linked(_ content: some View, to url: URL?) -> some View {
+        if let url {
+            Link(destination: url) { content }
+        } else {
+            content
         }
     }
 }

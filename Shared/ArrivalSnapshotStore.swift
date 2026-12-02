@@ -92,6 +92,13 @@ enum ArrivalSnapshotStore {
         }
     }
 
+    /// The last nearby arrivals as saved, departed trains included: which stations
+    /// were closest, for the iPad's extra-large widget to fetch afresh.
+    static func lastNearby() -> NearbySnapshot? {
+        guard let data = defaults.data(forKey: nearbyKey) else { return nil }
+        return try? JSONDecoder().decode(NearbySnapshot.self, from: data)
+    }
+
     /// The last nearby arrivals, trimmed to trains still to come. Nil when none remain.
     static func loadNearby(now: Date = Date()) -> NearbySnapshot? {
         guard let data = defaults.data(forKey: nearbyKey),

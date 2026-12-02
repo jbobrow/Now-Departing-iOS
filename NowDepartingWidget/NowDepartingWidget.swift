@@ -120,17 +120,54 @@ struct FavoriteTrainData {
     }
 }
 
+/// One line and direction at the closest station, for the extra-large widget.
+struct NearbyWidgetRow {
+    let lineId: String
+    let direction: String
+    let stationName: String
+    let stationDisplay: String
+    let gtfsStopId: String?
+    let trains: [Date]
+    var expressTrains: Set<Date> = []
+
+    func isExpress(_ departure: Date) -> Bool { expressTrains.contains(departure) }
+
+    /// Opens this train in the app, as a favorite's link does.
+    var url: URL? {
+        FavoriteItem(lineId: lineId, stationName: stationName, stationDisplay: stationDisplay,
+                     direction: direction, stationGtfsStopId: gtfsStopId).widgetURL
+    }
+}
+
+/// The station closest to where the app last looked for nearby trains (iPad only).
+struct NearbyWidgetStation {
+    let name: String
+    let rows: [NearbyWidgetRow]
+
+    /// The same station with only trains still to come at `date`.
+    func active(at date: Date) -> NearbyWidgetStation {
+        NearbyWidgetStation(name: name, rows: rows.map { row in
+            NearbyWidgetRow(lineId: row.lineId, direction: row.direction, stationName: row.stationName,
+                            stationDisplay: row.stationDisplay, gtfsStopId: row.gtfsStopId,
+                            trains: row.trains.filter { $0 > date }, expressTrains: row.expressTrains)
+        })
+    }
+}
+
 struct TrainEntry: TimelineEntry {
     let date: Date
     let favorites: [FavoriteTrainData]
     let lastUpdated: Date
     let errorMessage: String
+    /// Only the extra-large widget fills this
+    var nearby: NearbyWidgetStation?
 
-    init(date: Date, favorites: [FavoriteTrainData], lastUpdated: Date, errorMessage: String) {
+    init(date: Date, favorites: [FavoriteTrainData], lastUpdated: Date, errorMessage: String, nearby: NearbyWidgetStation? = nil) {
         self.date = date
         self.favorites = favorites
         self.lastUpdated = lastUpdated
         self.errorMessage = errorMessage
+        self.nearby = nearby
     }
 }
 
@@ -243,6 +280,20 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
             fourthData = FavoriteTrainData(favoriteItem: fourth, nextTrains: fourthTrains, expressTrains: fourthExpress)
         }
 
+        // The extra-large widget (iPad) has room for three favorites, filled out from
+        // the rest of the list, and the closest station's trains
+        var extraData: [FavoriteTrainData] = []
+        var nearbyStation: NearbyWidgetStation?
+        if context.family == .systemExtraLarge {
+            let shownIds = [primary, secondFavorite, thirdFavorite, fourthFavorite].compactMap { $0?.id }
+            let extras = allFavorites.filter { !shownIds.contains($0.id) }.prefix(max(0, 3 - shownIds.count))
+            for extra in extras {
+                let (trains, express, _, _) = await fetchTrainTimesAsync(for: extra)
+                extraData.append(FavoriteTrainData(favoriteItem: extra, nextTrains: trains, expressTrains: express))
+            }
+            nearbyStation = await fetchNearbyStation()
+        }
+
         let currentDate = Date()
 
         // Each entry recomputes every favorite's remaining trains for its scheduled
@@ -257,11 +308,13 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
             if let second = secondData { favs.append(active(second)) }
             if let third = thirdData { favs.append(active(third)) }
             if let fourth = fourthData { favs.append(active(fourth)) }
+            favs += extraData.map { active($0) }
             return TrainEntry(
                 date: date,
                 favorites: favs,
                 lastUpdated: fetchTime,
-                errorMessage: primaryError
+                errorMessage: primaryError,
+                nearby: nearbyStation?.active(at: date)
             )
         }
 
@@ -272,6 +325,8 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
              + (secondData?.nextTrains ?? [])
              + (thirdData?.nextTrains ?? [])
              + (fourthData?.nextTrains ?? [])
+             + extraData.flatMap(\.nextTrains)
+             + (nearbyStation?.rows.flatMap(\.trains) ?? [])
             ).filter { $0 > currentDate }
         )
         for departure in allDepartures {
@@ -353,6 +408,62 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
         return []
     }
 
+    /// The station closest to where the app last fetched Nearby, with fresh times for
+    /// up to four of its lines and directions. The widget can't find the person
+    /// itself, so it follows the app. Nil until the app has looked.
+    private func fetchNearbyStation() async -> NearbyWidgetStation? {
+        guard let snapshot = ArrivalSnapshotStore.lastNearby(), !snapshot.arrivals.isEmpty else { return nil }
+        let groups = Dictionary(grouping: snapshot.arrivals) { $0.complexId ?? $0.stationName }
+        func distance(_ arrivals: [MTANearbyArrival]) -> Double { arrivals.map(\.distanceInMeters).min() ?? .infinity }
+        guard let nearest = groups.values.min(by: { distance($0) < distance($1) }),
+              let closest = nearest.min(by: { $0.distanceInMeters < $1.distanceInMeters }) else { return nil }
+
+        let order = SubwayLineFactory.allLines.map(\.id)
+        func rank(_ arrival: MTANearbyArrival) -> (Int, String) {
+            (order.firstIndex(of: ExpressRoute.baseLine(for: arrival.routeId)) ?? order.count, arrival.direction)
+        }
+        var seen = Set<String>()
+        var platforms: [MTANearbyArrival] = []
+        for arrival in nearest.sorted(by: { rank($0) < rank($1) }) {
+            if seen.insert(ExpressRoute.baseLine(for: arrival.routeId) + arrival.direction).inserted {
+                platforms.append(arrival)
+            }
+        }
+
+        var rows: [NearbyWidgetRow] = []
+        for platform in platforms.prefix(4) {
+            let lineId = ExpressRoute.baseLine(for: platform.routeId)
+            let station = Station(display: platform.stationDisplay, name: platform.stationName, gtfsStopId: platform.gtfsStopId)
+            // Without service, fall back to what the app saw
+            let arrivals = await fetchArrivals(routeId: lineId, station: station, direction: platform.direction)
+                ?? snapshot.arrivals
+                    .filter { ExpressRoute.baseLine(for: $0.routeId) == lineId && $0.direction == platform.direction && $0.gtfsStopId == platform.gtfsStopId }
+                    .map { MTAArrival(time: $0.arrivalTime, routeId: $0.routeId) }
+            rows.append(NearbyWidgetRow(
+                lineId: lineId,
+                direction: platform.direction,
+                stationName: platform.stationName,
+                stationDisplay: platform.stationDisplay,
+                gtfsStopId: platform.gtfsStopId,
+                trains: arrivals.map(\.time),
+                expressTrains: Set(arrivals.filter(\.isExpress).map(\.time))
+            ))
+        }
+        return NearbyWidgetStation(name: closest.stationDisplay, rows: rows)
+    }
+
+    private func fetchArrivals(routeId: String, station: Station, direction: String) async -> [MTAArrival]? {
+        await withCheckedContinuation { continuation in
+            MTAFeedService.shared.fetchTrainArrivals(routeId: routeId, station: station, direction: direction) { result in
+                if case .success(let arrivals) = result {
+                    continuation.resume(returning: arrivals)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+
     /// Fetches arrival times for a favorite station via the MTA GTFS-RT feed (async wrapper).
     private func fetchTrainTimesAsync(for favorite: FavoriteItem) async -> (trains: [Date], express: Set<Date>, errorMessage: String, fetchTime: Date) {
         await withCheckedContinuation { continuation in
@@ -402,7 +513,8 @@ struct NowDepartingWidget: Widget {
         }
         .configurationDisplayName("Now Departing")
         .description("See train times for your favorite station")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        // Extra large is iPad's alone; iPhone leaves it out of the gallery
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
     }
 }
 
