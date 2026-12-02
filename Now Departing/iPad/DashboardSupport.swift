@@ -8,6 +8,7 @@
 
 import SwiftUI
 import UIKit
+import CoreLocation
 
 // MARK: - When to show it
 
@@ -25,6 +26,29 @@ enum DashboardWidth {
     static func usesDashboard(width: CGFloat, current: Bool) -> Bool {
         guard isPad else { return false }
         return width >= (current ? minimum : minimum + hysteresis)
+    }
+}
+
+// MARK: - Distance
+
+enum Nearness {
+    /// Close enough to call a line's station yours: about a 25-minute walk. Past
+    /// it, maps show the whole line with no station marked and no trains picked.
+    static let stationMeters: Double = 2000
+    /// Farther than this from every station is out of town, as on iPhone (3 miles).
+    static let outOfTownMeters: Double = 4828
+
+    /// How far `location` is from the closest station on any line.
+    static func nearestStationMeters(to location: CLLocation, in manager: StationDataManager) -> Double? {
+        var best: Double?
+        for stations in manager.stationsByLine.values {
+            for station in stations {
+                guard let lat = station.latitude, let lon = station.longitude else { continue }
+                let meters = CLLocation(latitude: lat, longitude: lon).distance(from: location)
+                if meters < (best ?? .infinity) { best = meters }
+            }
+        }
+        return best
     }
 }
 

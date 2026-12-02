@@ -67,7 +67,8 @@ struct ContentView: View {
                             isReady = true
                             if hasCompletedOnboarding {
                                 showWhatsNewIfNeeded()
-                            } else {
+                            } else if !DashboardWidth.isPad {
+                                // iPad welcomes people on the dashboard itself (FirstLaunchView)
                                 showOnboarding = true
                             }
                         }

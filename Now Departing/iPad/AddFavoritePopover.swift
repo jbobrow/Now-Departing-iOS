@@ -276,7 +276,7 @@ struct AddFavoritePopover: View {
         for station in stations {
             guard let coordinate = station.coordinate else { continue }
             let meters = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude).distance(from: location)
-            if meters < (best?.meters ?? .infinity) { best = (station, meters) }
+            if meters < Nearness.stationMeters, meters < (best?.meters ?? .infinity) { best = (station, meters) }
         }
         return best
     }

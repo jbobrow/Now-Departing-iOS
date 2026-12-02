@@ -176,6 +176,7 @@ struct DashboardLinesSection: View {
                 guard let lat = station.latitude, let lon = station.longitude else { return nil }
                 return (station, CLLocation(latitude: lat, longitude: lon).distance(from: location))
             }
+            .filter { $0.1 < Nearness.stationMeters }
             .min { $0.1 < $1.1 }
             .map(\.0)
     }

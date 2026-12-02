@@ -58,7 +58,9 @@ struct DashboardNearbySection: View {
                 }
             }
         default:
-            if groups.isEmpty {
+            if groups.isEmpty, let miles = outOfTownMiles {
+                OutOfTownPanel(miles: miles)
+            } else if groups.isEmpty {
                 Text(statusText)
                     .font(DashboardStyle.regular(15))
                     .foregroundStyle(DashboardStyle.secondary)
@@ -116,6 +118,14 @@ struct DashboardNearbySection: View {
         .scrollTargetBehavior(.viewAligned)
         // Columns slide out to the screen's edges rather than stopping at the margin
         .scrollClipDisabled()
+    }
+
+    /// Miles to the closest station when that's too far for Nearby (E6)
+    private var outOfTownMiles: Double? {
+        guard let location = locationManager.location,
+              let meters = Nearness.nearestStationMeters(to: location, in: stationDataManager),
+              meters > Nearness.outOfTownMeters else { return nil }
+        return meters / 1609.34
     }
 
     private var statusText: String {
@@ -334,5 +344,29 @@ struct NearbyDepartureRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Nearby away from the city (E6): favorites and every line keep working.
+struct OutOfTownPanel: View {
+    let miles: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Image(systemName: miles > 100 ? "airplane" : "mappin.and.ellipse")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(DashboardStyle.card))
+                .accessibilityHidden(true)
+            Text("You're out of town")
+                .font(DashboardStyle.bold(22))
+            Text("\(Int(miles.rounded())) miles from the nearest station. Nearby stations come back once you're in the city; your favorites and every line still work from anywhere.")
+                .font(DashboardStyle.regular(15))
+                .foregroundStyle(DashboardStyle.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: 440, alignment: .leading)
+        .padding(.top, 12)
     }
 }
