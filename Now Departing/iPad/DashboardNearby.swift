@@ -219,12 +219,25 @@ struct NearbyDepartureRow: Identifiable {
 struct NearbyStationTitle: View {
     let group: NearbyStationGroup
 
+    @EnvironmentObject var stationDataManager: StationDataManager
+
+    /// The station the name opens
+    private var station: Station? {
+        guard let train = group.rows.first?.first else { return nil }
+        return stationDataManager.findStation(lineId: train.lineId, name: train.stationName, gtfsStopId: train.gtfsStopId)
+    }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(group.name)
-                .font(DashboardStyle.bold(22))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            if let station {
+                NavigationLink(value: DashboardRoute.station(station)) {
+                    name
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows every line at this station")
+            } else {
+                name
+            }
             Spacer(minLength: 8)
             Text(group.distanceText)
                 .font(DashboardStyle.regular(13))
@@ -235,8 +248,15 @@ struct NearbyStationTitle: View {
         .overlay(alignment: .top) {
             Rectangle().fill(Color.white).frame(height: 2)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var name: some View {
+        Text(group.name)
+            .font(DashboardStyle.bold(22))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

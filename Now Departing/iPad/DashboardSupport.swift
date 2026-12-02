@@ -85,6 +85,9 @@ enum DashboardStyle {
     static let mapCard = Color(red: 17 / 255, green: 17 / 255, blue: 19 / 255)
     static let secondary = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
     static let rule = Color.white.opacity(0.1)
+    /// Gray fill behind round buttons
+    static let fill = Color(red: 120 / 255, green: 120 / 255, blue: 128 / 255).opacity(0.32)
+    static let alertYellow = Color(red: 250 / 255, green: 204 / 255, blue: 48 / 255)
 
     static func bold(_ size: CGFloat) -> Font { .custom("HelveticaNeue-Bold", size: size) }
     static func medium(_ size: CGFloat) -> Font { .custom("HelveticaNeue-Medium", size: size) }

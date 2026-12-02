@@ -24,10 +24,15 @@ struct StationDeparturesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
-                Text(station.display)
-                    .font(DashboardStyle.bold(22))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                NavigationLink(value: DashboardRoute.station(station)) {
+                    Text(station.display)
+                        .font(DashboardStyle.bold(22))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows every line at this station")
                 ForEach(stationDataManager.transfers(at: station, from: line.id), id: \.self) { id in
                     DashboardLineBullet(line: SubwayLineFactory.line(for: id), size: 22)
                 }

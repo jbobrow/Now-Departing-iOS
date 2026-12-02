@@ -37,7 +37,7 @@ struct DashboardView: View {
             .navigationDestination(for: NavigationRoute.self) { route in
                 switch route {
                 case .times(let line, let station, let direction):
-                    TimesView(line: line, station: station, direction: direction)
+                    TrainDetailView(line: line, station: station, direction: direction)
                 case .stations, .terminals:
                     // The dashboard doesn't open the iPhone's station lists
                     EmptyView()
