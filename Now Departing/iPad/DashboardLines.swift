@@ -17,6 +17,9 @@ struct DashboardLinesSection: View {
     /// Remembered between launches, like a tab you left open
     @AppStorage("dashboardSelectedLine") private var selectedLineId = "6"
     @State private var showAbout = false
+    /// Opened once the About sheet has closed
+    @State private var afterAbout: AboutSheet.AboutDestination?
+    @State private var aboutDestination: AboutSheet.AboutDestination?
     @Environment(\.dashboardZoomNamespace) private var zoomNamespace
     @StateObject private var trips = LineTripsModel()
     /// Ticks so trains move along the map between refreshes
@@ -75,10 +78,41 @@ struct DashboardLinesSection: View {
             }
         }
         .onReceive(timer) { now = $0 }
-        .sheet(isPresented: $showAbout) {
-            AboutSheet()
+        .fullScreenCover(item: $aboutDestination) { destination in
+            aboutPage(destination)
+        }
+        .sheet(isPresented: $showAbout, onDismiss: {
+            aboutDestination = afterAbout
+            afterAbout = nil
+        }) {
+            AboutSheet { destination in
+                afterAbout = destination
+                showAbout = false
+            }
                 .presentationCornerRadius(22)
                 .presentationBackground(.regularMaterial)
+        }
+    }
+
+    /// The welcome again, or What's New, over everything
+    @ViewBuilder
+    private func aboutPage(_ destination: AboutSheet.AboutDestination) -> some View {
+        switch destination {
+        case .welcome:
+            NavigationStack {
+                FirstLaunchView(onStarted: { aboutDestination = nil }, finishTitle: "Done")
+                    .navigationDestination(for: DashboardRoute.self) { route in
+                        DashboardDestination(route: route)
+                    }
+                    .navigationDestination(for: NavigationRoute.self) { route in
+                        if case let .times(line, station, direction) = route {
+                            TrainDetailView(line: line, station: station, direction: direction)
+                        }
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+        case .whatsNew(let whatsNew):
+            WhatsNewView(whatsNew: whatsNew) { aboutDestination = nil }
         }
     }
 

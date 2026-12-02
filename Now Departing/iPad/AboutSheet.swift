@@ -9,12 +9,39 @@
 import SwiftUI
 
 struct AboutSheet: View {
+    /// Closes the sheet and opens one of the About page's own pages
+    let open: (AboutDestination) -> Void
+
     /// Measured from the page itself once it's laid out
     @State private var contentHeight: CGFloat = 640
 
+    enum AboutDestination: Identifiable {
+        case welcome, whatsNew(WhatsNew)
+
+        var id: String {
+            switch self {
+            case .welcome: return "welcome"
+            case .whatsNew(let whatsNew): return "whatsNew-\(whatsNew.version)"
+            }
+        }
+    }
+
+    private var page: some View {
+        AboutView(app: .nowDeparting) {
+            AboutRow(title: "How it works", systemImage: "questionmark.circle") {
+                open(.welcome)
+            }
+            if let latest = WhatsNew.latest {
+                AboutRow(title: "What's new in \(latest.version)", systemImage: "sparkles") {
+                    open(.whatsNew(latest))
+                }
+            }
+        }
+    }
+
     var body: some View {
         if #available(iOS 18.0, *) {
-            AboutView(app: .nowDeparting) { EmptyView() }
+            page
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
                 } action: { _, height in
@@ -25,7 +52,7 @@ struct AboutSheet: View {
                 .frame(width: 540, height: contentHeight)
                 .presentationSizing(.fitted)
         } else {
-            AboutView(app: .nowDeparting) { EmptyView() }
+            page
         }
     }
 }

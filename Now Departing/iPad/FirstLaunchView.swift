@@ -14,6 +14,8 @@ import CoreLocation
 struct FirstLaunchView: View {
     /// Called on Get started
     let onStarted: () -> Void
+    /// "Done" when opened again from About
+    var finishTitle = "Get started"
 
     @EnvironmentObject var locationManager: LocationManager
     @EnvironmentObject var favoritesManager: FavoritesManager
@@ -63,7 +65,7 @@ struct FirstLaunchView: View {
     private var getStarted: some View {
         VStack(spacing: 10) {
             Button(action: onStarted) {
-                Text("Get started")
+                Text(finishTitle)
                     .font(DashboardStyle.bold(17))
                     .foregroundStyle(.black)
                     .frame(maxWidth: 420)
