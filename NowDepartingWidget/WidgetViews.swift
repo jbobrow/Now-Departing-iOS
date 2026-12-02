@@ -601,7 +601,8 @@ struct ExtraLargeWidgetView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 ForEach(0..<3, id: \.self) { index in
-                    if let data = entry.favorites.at(index) {
+                    // Each spot keeps its place; one with nothing picked stays empty
+                    if let data = entry.slots.map({ $0.at(index) ?? nil }) ?? entry.favorites.at(index) {
                         linked(favoriteTile(data), to: data.favoriteItem.widgetURL)
                     } else {
                         placeholder(cornerRadius: 22) {

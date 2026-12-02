@@ -195,6 +195,8 @@ struct TrainEntry: TimelineEntry {
     var nearby: NearbyWidgetStation?
     /// Whether the extra-large widget keeps room for the closest station
     var showsNearby: Bool = true
+    /// The extra-large widget's three favorite spots in order; nil where none is picked
+    var slots: [FavoriteTrainData?]? = nil
 
     init(date: Date, favorites: [FavoriteTrainData], lastUpdated: Date, errorMessage: String,
          nearby: NearbyWidgetStation? = nil, showsNearby: Bool = true) {
@@ -308,6 +310,9 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: SelectFavoriteIntent, in context: Context) async -> Timeline<TrainEntry> {
+        if context.family == .systemExtraLarge {
+            return await extraLargeTimeline(for: configuration)
+        }
         let allFavorites = loadFavorites()
         let primaryFavorite = resolveSelectedFavorite(from: configuration, allFavorites: allFavorites)
         let secondFavorite = resolveSecondFavorite(from: configuration, allFavorites: allFavorites)
@@ -346,22 +351,6 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
             fourthData = FavoriteTrainData(favoriteItem: fourth, nextTrains: fourthTrains, expressTrains: fourthExpress)
         }
 
-        // The extra-large widget (iPad) has room for three favorites, filled out from
-        // the rest of the list, and the closest station's trains
-        var extraData: [FavoriteTrainData] = []
-        var nearbyStation: NearbyWidgetStation?
-        if context.family == .systemExtraLarge {
-            let shownIds = [primary, secondFavorite, thirdFavorite, fourthFavorite].compactMap { $0?.id }
-            let extras = allFavorites.filter { !shownIds.contains($0.id) }.prefix(max(0, 3 - shownIds.count))
-            for extra in extras {
-                let (trains, express, _, _) = await fetchTrainTimesAsync(for: extra)
-                extraData.append(FavoriteTrainData(favoriteItem: extra, nextTrains: trains, expressTrains: express))
-            }
-            if configuration.showsClosestStation {
-                nearbyStation = await fetchNearbyStation()
-            }
-        }
-
         let currentDate = Date()
 
         // Each entry recomputes every favorite's remaining trains for its scheduled
@@ -376,14 +365,11 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
             if let second = secondData { favs.append(active(second)) }
             if let third = thirdData { favs.append(active(third)) }
             if let fourth = fourthData { favs.append(active(fourth)) }
-            favs += extraData.map { active($0) }
             return TrainEntry(
                 date: date,
                 favorites: favs,
                 lastUpdated: fetchTime,
-                errorMessage: primaryError,
-                nearby: nearbyStation?.active(at: date),
-                showsNearby: configuration.showsClosestStation
+                errorMessage: primaryError
             )
         }
 
@@ -394,8 +380,6 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
              + (secondData?.nextTrains ?? [])
              + (thirdData?.nextTrains ?? [])
              + (fourthData?.nextTrains ?? [])
-             + extraData.flatMap(\.nextTrains)
-             + (nearbyStation?.rows.flatMap(\.trains) ?? [])
             ).filter { $0 > currentDate }
         )
         for departure in allDepartures {
@@ -421,6 +405,64 @@ struct TrainTimelineProvider: AppIntentTimelineProvider {
         // accurate meanwhile; requesting more often just burns the widget refresh budget.
         let refreshDate = currentDate.addingTimeInterval(15 * 60)
         return Timeline(entries: entries, policy: .after(refreshDate))
+    }
+
+    // MARK: - Extra Large
+
+    /// The extra-large widget's timeline. Each of its three spots shows the favorite
+    /// picked for it, or stays empty when none is; with nothing picked at all, it
+    /// starts with the first three favorites.
+    private func extraLargeTimeline(for configuration: SelectFavoriteIntent) async -> Timeline<TrainEntry> {
+        let allFavorites = loadFavorites()
+        let picked: [FavoriteItem?] = [configuration.favorite, configuration.secondFavorite, configuration.thirdFavorite].map { entity in
+            entity.map { entity in allFavorites.first { $0.id == entity.id } ?? entity.toFavoriteItem() }
+        }
+        let chosen: [FavoriteItem?] = picked.allSatisfy { $0 == nil }
+            ? (0..<3).map { allFavorites.indices.contains($0) ? allFavorites[$0] : nil }
+            : picked
+
+        var slots: [FavoriteTrainData?] = []
+        var fetchTime = Date()
+        for favorite in chosen {
+            guard let favorite else { slots.append(nil); continue }
+            let (trains, express, _, fetched) = await fetchTrainTimesAsync(for: favorite)
+            fetchTime = min(fetchTime, fetched)
+            slots.append(FavoriteTrainData(favoriteItem: favorite, nextTrains: trains, expressTrains: express))
+        }
+        var nearbyStation: NearbyWidgetStation?
+        if configuration.showsClosestStation {
+            nearbyStation = await fetchNearbyStation()
+        }
+
+        let now = Date()
+        func makeEntry(at date: Date) -> TrainEntry {
+            let active = slots.map { slot in
+                slot.map { FavoriteTrainData(favoriteItem: $0.favoriteItem, nextTrains: $0.nextTrains.filter { $0 > date }, expressTrains: $0.expressTrains) }
+            }
+            return TrainEntry(
+                date: date,
+                favorites: active.compactMap { $0 },
+                lastUpdated: fetchTime,
+                errorMessage: "",
+                nearby: nearbyStation?.active(at: date),
+                showsNearby: configuration.showsClosestStation,
+                slots: active
+            )
+        }
+
+        // An entry at each departure and each minute, as for the other sizes
+        let departures = Set((slots.compactMap { $0 }.flatMap(\.nextTrains) + (nearbyStation?.rows.flatMap(\.trains) ?? []))
+            .filter { $0 > now })
+        var entries = [makeEntry(at: now)] + departures.map(makeEntry(at:))
+        if let last = departures.max() {
+            var minute = now.addingTimeInterval(60)
+            while minute < min(now.addingTimeInterval(90 * 60), last) {
+                entries.append(makeEntry(at: minute))
+                minute += 60
+            }
+        }
+        entries.sort { $0.date < $1.date }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(15 * 60)))
     }
 
     // MARK: - Favorite Resolution
