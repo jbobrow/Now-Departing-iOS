@@ -72,8 +72,9 @@ struct LineStationList: View {
                         line: line,
                         station: station,
                         isHere: here.map(LineMapCanvas.key) == LineMapCanvas.key(station),
-                        joinsAbove: index > 0 && list.joined.at(index - 1) == true,
-                        joinsBelow: list.joined.at(index) == true
+                        // One unbroken line from the first stop to the last
+                        joinsAbove: index > 0,
+                        joinsBelow: index < list.stations.count - 1
                     )
                 }
                 .buttonStyle(.plain)
