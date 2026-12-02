@@ -82,12 +82,16 @@ struct LineMapCanvas: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture(coordinateSpace: .local) { location in
-                guard let onTapStop else { return }
-                if let station = nearestStop(to: location, points: points, within: 36) {
-                    onTapStop(station)
-                }
-            }
+            // Only where stops can be tapped; elsewhere a tap goes to what holds the map
+            .gesture(
+                SpatialTapGesture().onEnded { value in
+                    guard let onTapStop else { return }
+                    if let station = nearestStop(to: value.location, points: points, within: 36) {
+                        onTapStop(station)
+                    }
+                },
+                including: onTapStop == nil ? .subviews : .all
+            )
         }
     }
 

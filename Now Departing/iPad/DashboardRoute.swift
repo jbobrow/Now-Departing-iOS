@@ -17,11 +17,13 @@ enum DashboardRoute: Hashable {
 /// since an open screen moves to the tabs when a window gets narrow.
 struct DashboardDestination: View {
     let route: DashboardRoute
+    @Environment(\.dashboardZoomNamespace) private var zoomNamespace
 
     var body: some View {
         switch route {
         case .lineMap(let line):
             LineMapView(line: line)
+                .zoomDestination(id: LineMapView.zoomID(line), in: zoomNamespace)
         }
     }
 }

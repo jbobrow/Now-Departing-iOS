@@ -63,6 +63,9 @@ struct LineMapView: View {
         return trips.trips.filter { $0.stops.last?.stopId == branchEndKey }
     }
 
+    /// What the dashboard's map card and this screen share for the zoom between them
+    static func zoomID(_ line: SubwayLine) -> String { "line-map-\(line.id)" }
+
     private var isCompact: Bool { sizeClass == .compact }
     private static let panelWidth: CGFloat = 360
 

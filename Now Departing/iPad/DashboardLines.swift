@@ -17,6 +17,7 @@ struct DashboardLinesSection: View {
     /// Remembered between launches, like a tab you left open
     @AppStorage("dashboardSelectedLine") private var selectedLineId = "6"
     @State private var showAbout = false
+    @Environment(\.dashboardZoomNamespace) private var zoomNamespace
     @StateObject private var trips = LineTripsModel()
     /// Ticks so trains move along the map between refreshes
     @State private var now = Date()
@@ -132,17 +133,23 @@ struct DashboardLinesSection: View {
                 .accessibilityLabel("Show the \(selectedLine.label) map full screen")
             }
 
-            LineMapCanvas(
-                runs: LineMaps.runs(for: selectedLineId, stations: stations),
-                line: selectedLine,
-                trips: trips.trips,
-                here: here,
-                style: .card,
-                now: now
-            )
-            .frame(minHeight: 140, maxHeight: mapHeight)
-            .accessibilityElement(children: .contain)
+            // Tapping the map grows it into the full-screen map
+            NavigationLink(value: DashboardRoute.lineMap(selectedLine)) {
+                LineMapCanvas(
+                    runs: LineMaps.runs(for: selectedLineId, stations: stations),
+                    line: selectedLine,
+                    trips: trips.trips,
+                    here: here,
+                    style: .card,
+                    now: now
+                )
+                .frame(minHeight: 140, maxHeight: mapHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .zoomSource(id: LineMapView.zoomID(selectedLine), in: zoomNamespace)
             .accessibilityLabel("Map of the \(selectedLine.label) line")
+            .accessibilityHint("Shows the map full screen")
         }
         .padding(.vertical, 20)
         .padding(.horizontal, 22)

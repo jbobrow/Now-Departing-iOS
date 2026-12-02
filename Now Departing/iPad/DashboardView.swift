@@ -16,6 +16,7 @@ struct DashboardView: View {
 
     /// Ticks every second so every countdown on the dashboard stays live.
     @State private var currentTime = Date()
+    @Namespace private var zoomNamespace
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -46,6 +47,7 @@ struct DashboardView: View {
                 DashboardDestination(route: route)
             }
         }
+        .environment(\.dashboardZoomNamespace, zoomNamespace)
         .onReceive(timer) { currentTime = $0 }
     }
 
