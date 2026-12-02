@@ -63,7 +63,7 @@ struct DashboardView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             }
         case .portrait, .compactPortrait:
-            // D2 and D7: favorites, Nearby in two columns, then Lines
+            // D2 and D7: favorites, Nearby as a column per station (two in view), then Lines
             VStack(alignment: .leading, spacing: layout.sectionSpacing) {
                 DashboardFavoritesRow(layout: layout, currentTime: currentTime)
                 DashboardNearbySection(columns: 2, currentTime: currentTime)

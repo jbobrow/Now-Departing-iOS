@@ -63,43 +63,59 @@ struct DashboardNearbySection: View {
                     .font(DashboardStyle.regular(15))
                     .foregroundStyle(DashboardStyle.secondary)
                     .padding(.top, 8)
+            } else if columns == 1 {
+                stationList
             } else {
-                // One scroll for both columns. Stations sit side by side in bands, so
-                // each band's titles can stick to the top while its rows pass under.
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                        ForEach(bands(of: groups)) { band in
-                            Section {
-                                HStack(alignment: .top, spacing: Self.columnSpacing) {
-                                    ForEach(band.groups) { group in
-                                        NearbyStationRows(group: group, currentTime: currentTime)
-                                            .frame(maxWidth: .infinity, alignment: .topLeading)
-                                    }
-                                    ForEach(0..<(columns - band.groups.count), id: \.self) { _ in
-                                        Color.clear.frame(maxWidth: .infinity).frame(height: 0)
-                                    }
-                                }
-                            } header: {
-                                HStack(alignment: .top, spacing: Self.columnSpacing) {
-                                    ForEach(band.groups) { group in
-                                        NearbyStationTitle(group: group)
-                                            .frame(maxWidth: .infinity, alignment: .topLeading)
-                                    }
-                                    ForEach(0..<(columns - band.groups.count), id: \.self) { _ in
-                                        Color.clear.frame(maxWidth: .infinity).frame(height: 0)
-                                    }
-                                }
-                                .padding(.top, 14)
-                                // Opaque, so rows scrolling up pass under the titles
-                                .background(Color.black)
-                            }
-                        }
-                    }
-                    .padding(.bottom, 80)
-                }
-                .overlay(alignment: .bottom) { ColumnBottomFade() }
+                stationColumns
             }
         }
+    }
+
+    /// Landscape: one list, each station's title sticking to the top while its
+    /// rows pass under.
+    private var stationList: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                ForEach(groups) { group in
+                    Section {
+                        NearbyStationRows(group: group, currentTime: currentTime)
+                    } header: {
+                        NearbyStationTitle(group: group)
+                            .padding(.top, 14)
+                            // Opaque, so rows scrolling up pass under the title
+                            .background(Color.black)
+                    }
+                }
+            }
+            .padding(.bottom, 80)
+        }
+        .overlay(alignment: .bottom) { ColumnBottomFade() }
+    }
+
+    /// Portrait: a column per station, `columns` across, closest first. Farther
+    /// stations are a swipe to the side; a station with more rows than fit
+    /// scrolls on its own under its title.
+    private var stationColumns: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Self.columnSpacing) {
+                ForEach(groups) { group in
+                    VStack(alignment: .leading, spacing: 0) {
+                        NearbyStationTitle(group: group)
+                        ScrollView(.vertical, showsIndicators: false) {
+                            NearbyStationRows(group: group, currentTime: currentTime)
+                                .padding(.bottom, 40)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .overlay(alignment: .bottom) { ColumnBottomFade(height: 40) }
+                    }
+                    .containerRelativeFrame(.horizontal, count: columns, spacing: Self.columnSpacing)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.viewAligned)
+        // Columns slide out to the screen's edges rather than stopping at the margin
+        .scrollClipDisabled()
     }
 
     private var statusText: String {
@@ -109,12 +125,6 @@ struct DashboardNearbySection: View {
 
     private static let columnSpacing: CGFloat = 36
 
-    /// Stations side by side, closest first, filling each band left to right.
-    private func bands(of groups: [NearbyStationGroup]) -> [NearbyStationBand] {
-        stride(from: 0, to: groups.count, by: columns).map { start in
-            NearbyStationBand(groups: Array(groups[start..<min(start + columns, groups.count)]))
-        }
-    }
 
     private func prompt(_ text: String, button: String, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -194,12 +204,6 @@ struct NearbyStationGroup: Identifiable {
         }
         .sorted { $0.distance < $1.distance }
     }
-}
-
-/// Stations shown side by side, one per column, sharing a sticky title row.
-struct NearbyStationBand: Identifiable {
-    let groups: [NearbyStationGroup]
-    var id: String { groups.map(\.id).joined(separator: "+") }
 }
 
 /// One line and direction at a station.
