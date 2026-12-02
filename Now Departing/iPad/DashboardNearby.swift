@@ -64,19 +64,40 @@ struct DashboardNearbySection: View {
                     .foregroundStyle(DashboardStyle.secondary)
                     .padding(.top, 8)
             } else {
-                HStack(alignment: .top, spacing: 36) {
-                    ForEach(0..<columns, id: \.self) { index in
-                        ScrollView(.vertical, showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 14) {
-                                ForEach(column(index, of: groups)) { group in
-                                    NearbyStationBlock(group: group, currentTime: currentTime)
+                // One scroll for both columns. Stations sit side by side in bands, so
+                // each band's titles can stick to the top while its rows pass under.
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        ForEach(bands(of: groups)) { band in
+                            Section {
+                                HStack(alignment: .top, spacing: Self.columnSpacing) {
+                                    ForEach(band.groups) { group in
+                                        NearbyStationRows(group: group, currentTime: currentTime)
+                                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                                    }
+                                    ForEach(0..<(columns - band.groups.count), id: \.self) { _ in
+                                        Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+                                    }
                                 }
+                            } header: {
+                                HStack(alignment: .top, spacing: Self.columnSpacing) {
+                                    ForEach(band.groups) { group in
+                                        NearbyStationTitle(group: group)
+                                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                                    }
+                                    ForEach(0..<(columns - band.groups.count), id: \.self) { _ in
+                                        Color.clear.frame(maxWidth: .infinity).frame(height: 0)
+                                    }
+                                }
+                                .padding(.top, 14)
+                                // Opaque, so rows scrolling up pass under the titles
+                                .background(Color.black)
                             }
-                            .padding(.bottom, 60)
                         }
-                        .overlay(alignment: .bottom) { ColumnBottomFade() }
                     }
+                    .padding(.bottom, 80)
                 }
+                .overlay(alignment: .bottom) { ColumnBottomFade() }
             }
         }
     }
@@ -86,9 +107,13 @@ struct DashboardNearbySection: View {
         return nearby.errorMessage.isEmpty ? "No trains nearby" : nearby.errorMessage
     }
 
-    /// Stations go across the columns in turn, closest first.
-    private func column(_ index: Int, of groups: [NearbyStationGroup]) -> [NearbyStationGroup] {
-        groups.enumerated().filter { $0.offset % columns == index }.map(\.element)
+    private static let columnSpacing: CGFloat = 36
+
+    /// Stations side by side, closest first, filling each band left to right.
+    private func bands(of groups: [NearbyStationGroup]) -> [NearbyStationBand] {
+        stride(from: 0, to: groups.count, by: columns).map { start in
+            NearbyStationBand(groups: Array(groups[start..<min(start + columns, groups.count)]))
+        }
     }
 
     private func prompt(_ text: String, button: String, action: @escaping () -> Void) -> some View {
@@ -171,6 +196,12 @@ struct NearbyStationGroup: Identifiable {
     }
 }
 
+/// Stations shown side by side, one per column, sharing a sticky title row.
+struct NearbyStationBand: Identifiable {
+    let groups: [NearbyStationGroup]
+    var id: String { groups.map(\.id).joined(separator: "+") }
+}
+
 /// One line and direction at a station.
 struct NearbyDepartureRow: Identifiable {
     let id: String
@@ -179,27 +210,39 @@ struct NearbyDepartureRow: Identifiable {
     let trains: [NearbyTrain]
 }
 
-struct NearbyStationBlock: View {
+/// A station's name and distance under a white rule. Sticks to the top of the
+/// list while the station's rows scroll.
+struct NearbyStationTitle: View {
+    let group: NearbyStationGroup
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(group.name)
+                .font(DashboardStyle.bold(22))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+            Text(group.distanceText)
+                .font(DashboardStyle.regular(13))
+                .foregroundStyle(DashboardStyle.secondary)
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color.white).frame(height: 2)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A station's departures, a row per line and direction.
+struct NearbyStationRows: View {
     let group: NearbyStationGroup
     let currentTime: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(group.name)
-                    .font(DashboardStyle.bold(22))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 8)
-                Text(group.distanceText)
-                    .font(DashboardStyle.regular(13))
-                    .foregroundStyle(DashboardStyle.secondary)
-            }
-            .padding(.top, 6)
-            .overlay(alignment: .top) {
-                Rectangle().fill(Color.white).frame(height: 2)
-            }
-
             ForEach(group.rows) { row in
                 NearbyDepartureRowView(row: row, currentTime: currentTime)
             }

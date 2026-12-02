@@ -14,7 +14,6 @@ struct DashboardLinesSection: View {
 
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var locationManager: LocationManager
-    @EnvironmentObject var serviceAlertsManager: ServiceAlertsManager
     /// Remembered between launches, like a tab you left open
     @AppStorage("dashboardSelectedLine") private var selectedLineId = "6"
     @State private var showAbout = false
@@ -53,7 +52,7 @@ struct DashboardLinesSection: View {
 
                     SignatureButton { showAbout = true }
                         .padding(.top, 28)
-                        .padding(.bottom, 16)
+                        .padding(.bottom, 44)   // clear of the home indicator
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -76,11 +75,8 @@ struct DashboardLinesSection: View {
                     Button {
                         selectedLineId = id
                     } label: {
-                        DashboardLineBullet(
-                            line: line,
-                            size: layout.lineCircle,
-                            showsAlert: serviceAlertsManager.hasActiveAlerts(for: id)
-                        )
+                        // No alert signs here: they're on the trains themselves
+                        DashboardLineBullet(line: line, size: layout.lineCircle)
                     }
                     .buttonStyle(.plain)
                     // The picked line stands out by dimming the rest, with no outline

@@ -27,6 +27,9 @@ struct DashboardView: View {
                     .padding(.top, 20)
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             }
+            // Columns run to the bottom of the screen, so their fades sit at its edge;
+            // each column pads its own content clear of the home indicator
+            .ignoresSafeArea(.container, edges: .bottom)
             .background(Color.black.ignoresSafeArea())
             .navigationTitle("Now Departing")   // the back button's label on the pages after
             .toolbar(.hidden, for: .navigationBar)
