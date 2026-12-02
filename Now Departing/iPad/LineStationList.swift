@@ -64,12 +64,14 @@ struct LineStationList: View {
     }
 
     private func stops(_ list: LineStationSection) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        // No spacing, so the line runs on from one row into the next
+        VStack(alignment: .leading, spacing: 0) {
             Text("\(list.stations.count) STATIONS")
                 .font(DashboardStyle.medium(13))
                 .tracking(0.6)
                 .foregroundStyle(DashboardStyle.secondary)
                 .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 4)
             ForEach(Array(list.stations.enumerated()), id: \.offset) { index, station in
                 NavigationLink(value: DashboardRoute.station(station)) {
                     LineStopRow(
