@@ -73,8 +73,8 @@ struct AboutSheet: View {
     }
 }
 
-/// An × in a sheet's top corner that closes it
-private struct SheetCloseButton: View {
+/// An × that closes the sheet or page it's in
+struct SheetCloseButton: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -88,7 +88,6 @@ private struct SheetCloseButton: View {
                 .background(.thinMaterial, in: Circle())
         }
         .buttonStyle(.plain)
-        .padding(16)
         .accessibilityLabel("Close")
     }
 }
@@ -97,7 +96,32 @@ extension View {
     /// Puts an × in the top trailing corner, when shown, that closes the sheet this is in
     func sheetCloseButton(_ shown: Bool = true) -> some View {
         overlay(alignment: .topTrailing) {
-            if shown { SheetCloseButton() }
+            if shown { SheetCloseButton().padding(16) }
         }
+    }
+}
+
+/// A page over the whole of iPhone Duo's outside: the content beside the side strip,
+/// and its × in the strip, just under the time and battery
+struct SideStripPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            let strip = proxy.safeAreaInsets.trailing
+            HStack(spacing: 0) {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Rectangle().fill(.regularMaterial).ignoresSafeArea(edges: [.top, .bottom, .leading]))
+                Color.clear
+                    .frame(width: strip)
+                    .overlay(alignment: .top) {
+                        SheetCloseButton()
+                            .padding(.top, 162)
+                    }
+            }
+            .ignoresSafeArea(.container, edges: .trailing)
+        }
+        .background(Color.black.ignoresSafeArea())
     }
 }

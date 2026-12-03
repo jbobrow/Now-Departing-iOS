@@ -121,28 +121,17 @@ struct LineSelectionView: View {
             SignatureButton { showAbout = true }
                 .padding(.top, 24)
                 .padding(.bottom, 32)
+                // iPhone Duo folded: the whole screen, with the × in the side strip
+                // by the time and battery
+                .fullScreenCover(isPresented: aboutBinding(inStrip: true), onDismiss: openAfterAbout) {
+                    SideStripPage { aboutPage }
+                }
         }
         .clearsPagedTabBar()
         .navigationTitle("Lines")   // the back button's label on the pages after
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $showAbout, onDismiss: {
-            aboutDestination = afterAbout
-            afterAbout = nil
-        }) {
-            AboutView(app: .nowDeparting) {
-                AboutRow(title: "How it works", systemImage: "questionmark.circle") {
-                    afterAbout = .onboarding
-                    showAbout = false
-                }
-                if let latest = WhatsNew.latest {
-                    AboutRow(title: "What's new in \(latest.version)", systemImage: "sparkles") {
-                        afterAbout = .whatsNew(latest)
-                        showAbout = false
-                    }
-                }
-            }
-                // iPhone Duo folded: an × too, as the swipe down isn't enough there
-                .sheetCloseButton(hasRail)
+        .sheet(isPresented: aboutBinding(inStrip: false), onDismiss: openAfterAbout) {
+            aboutPage
                 .presentationDetents([.large])
                 .presentationCornerRadius(22)
                 .presentationBackground(.regularMaterial)
@@ -154,6 +143,34 @@ struct LineSelectionView: View {
                 OnboardingView { aboutDestination = nil }
             case .whatsNew(let whatsNew):
                 WhatsNewView(whatsNew: whatsNew) { aboutDestination = nil }
+            }
+        }
+    }
+
+    /// About as a sheet, or on iPhone Duo folded as a full-screen page
+    private func aboutBinding(inStrip: Bool) -> Binding<Bool> {
+        Binding(
+            get: { showAbout && hasRail == inStrip },
+            set: { showAbout = $0 }
+        )
+    }
+
+    private func openAfterAbout() {
+        aboutDestination = afterAbout
+        afterAbout = nil
+    }
+
+    private var aboutPage: some View {
+        AboutView(app: .nowDeparting) {
+            AboutRow(title: "How it works", systemImage: "questionmark.circle") {
+                afterAbout = .onboarding
+                showAbout = false
+            }
+            if let latest = WhatsNew.latest {
+                AboutRow(title: "What's new in \(latest.version)", systemImage: "sparkles") {
+                    afterAbout = .whatsNew(latest)
+                    showAbout = false
+                }
             }
         }
     }
