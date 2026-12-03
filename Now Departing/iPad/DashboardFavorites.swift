@@ -73,7 +73,10 @@ struct DashboardFavoritesRow: View {
                             isCompact: layout.isCompact,
                             currentTime: currentTime,
                             isEditing: isEditing,
-                            jiggle: index.isMultiple(of: 2) ? -0.7 : 0.7,
+                            // By the saved order, which holds still mid-drag, so a
+                            // tile sliding past doesn't jump to the other swing
+                            jiggle: (favoritesManager.favorites.firstIndex { $0.id == favorite.id } ?? index).isMultiple(of: 2) ? -0.7 : 0.7,
+                            isLifted: draggingId == favorite.id,
                             onEdit: { withAnimation { isEditing = true } }
                         )
                         // While editing, drag a tile along the row; the others make room
@@ -192,8 +195,10 @@ struct FavoriteTile: View {
     var isEditing: Bool = false
     /// Degrees each tile rocks while editing, alternating so the row wobbles
     var jiggle: Double = 0.7
+    /// Being dragged: held still, like a lifted Home Screen icon
+    var isLifted = false
     var onEdit: (() -> Void)? = nil
-    @State private var rocking = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var serviceAlertsManager: ServiceAlertsManager
@@ -225,31 +230,14 @@ struct FavoriteTile: View {
 
     var body: some View {
         if isEditing {
-            tile
-                .rotationEffect(.degrees(rocking ? jiggle : -jiggle))
-                .overlay(alignment: .topLeading) {
-                    Button {
-                        withAnimation { favoritesManager.removeFavorite(favorite: favorite) }
-                    } label: {
-                        Image(systemName: "minus")
-                            .font(.system(size: 15, weight: .heavy))
-                            .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(Color(white: 0.39)))
-                            .overlay(Circle().strokeBorder(Color.black, lineWidth: 3))
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: -14, y: -14)
-                    .accessibilityLabel("Remove \(favorite.lineId) at \(favorite.stationDisplay)")
-                }
-                .onAppear {
-                    withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) {
-                        rocking = true
-                    }
-                }
-                .onDisappear { rocking = false }
+            // Rocks by the clock rather than by a repeating animation, so tiles
+            // keep wobbling while others slide past them, until editing ends
+            TimelineView(.animation(paused: reduceMotion || isLifted)) { context in
+                let phase = context.date.timeIntervalSinceReferenceDate * 2 * .pi / 0.28
+                tile
+                    .overlay(alignment: .topLeading) { removeButton }
+                    .rotationEffect(.degrees(reduceMotion || isLifted ? 0 : sin(phase) * jiggle))
+            }
         } else {
             NavigationLink(value: NavigationRoute.times(line, station, favorite.direction)) {
                 tile
@@ -268,6 +256,25 @@ struct FavoriteTile: View {
                 }
             }
         }
+    }
+
+    /// The minus at the tile's corner while editing
+    private var removeButton: some View {
+        Button {
+            withAnimation { favoritesManager.removeFavorite(favorite: favorite) }
+        } label: {
+            Image(systemName: "minus")
+                .font(.system(size: 15, weight: .heavy))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(Color(white: 0.39)))
+                .overlay(Circle().strokeBorder(Color.black, lineWidth: 3))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .offset(x: -14, y: -14)
+        .accessibilityLabel("Remove \(favorite.lineId) at \(favorite.stationDisplay)")
     }
 
     private var tile: some View {
