@@ -14,6 +14,7 @@ struct DashboardFavoritesRow: View {
 
     @EnvironmentObject var favoritesManager: FavoritesManager
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dashboardHome) private var dashboardHome
     @StateObject private var trainData = FavoriteTrainDataManager()
     @State private var showingAddFavorite = false
     /// Removing and reordering (E4), started from a favorite's menu
@@ -44,7 +45,7 @@ struct DashboardFavoritesRow: View {
                         .foregroundStyle(DashboardStyle.secondary)
                     Spacer(minLength: 8)
                     Button {
-                        withAnimation { isEditing = false }
+                        endEditing()
                     } label: {
                         Text("Done")
                             .font(DashboardStyle.bold(15))
@@ -130,7 +131,14 @@ struct DashboardFavoritesRow: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh(force: true) }
+            // Leaving the app finishes editing, as Done would
+            if phase == .background { endEditing() }
         }
+        // So does opening another screen: a train, a station, a line map
+        .onChange(of: dashboardHome?.depth ?? 0) { _, depth in
+            if depth > 0 { endEditing() }
+        }
+        .onDisappear { endEditing() }
 
     }
 
@@ -160,6 +168,14 @@ struct DashboardFavoritesRow: View {
                 let slot = (order ?? list).firstIndex { $0.id == favorite.id } ?? dragStart
                 dragOffset = value.translation.width - CGFloat(slot - dragStart) * step
             }
+    }
+
+    /// Done, or anything that takes them away from the dashboard: a drag in
+    /// progress is saved where it is, and the tiles stop wobbling.
+    private func endEditing() {
+        guard isEditing else { return }
+        if draggingId != nil { finishDrag() }
+        withAnimation { isEditing = false }
     }
 
     /// Saves where the dragged tile ended up and puts the row back to rest.
