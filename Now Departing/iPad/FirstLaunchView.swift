@@ -192,11 +192,9 @@ struct FirstLaunchView: View {
                 StartButton(title: favoritesManager.favorites.isEmpty ? "Add a favorite" : "Add another", filled: favoritesManager.favorites.isEmpty) {
                     showingAddFavorite = true
                 }
-                // Center screen, where there's room, rather than a popover off the card
-                .sheet(isPresented: $showingAddFavorite) {
-                    AddFavoritePopover(inSheet: true)
-                        .presentationDragIndicator(.visible)
-                        .presentationBackground(DashboardStyle.card)
+                // Opens upward from the button, which sits low on the screen
+                .popover(isPresented: $showingAddFavorite, arrowEdge: .bottom) {
+                    AddFavoritePopover()
                 }
             }
         }

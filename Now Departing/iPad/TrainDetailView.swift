@@ -287,7 +287,8 @@ struct TrainDetailView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(([station] + stops).enumerated()), id: \.offset) { index, stop in
+                    let all = [station] + stops
+                    ForEach(Array(all.enumerated()), id: \.offset) { index, stop in
                         OnItsWayRow(
                             line: line,
                             name: stop.display,
@@ -296,6 +297,9 @@ struct TrainDetailView: View {
                             isLast: index == stops.count,
                             train: arriving[LineMapCanvas.key(stop)]
                         )
+                        if let next = all.at(index + 1), let border = BoroughBorder.between(stop, next, line: line) {
+                            border
+                        }
                     }
                 }
                 // Room inside the scroll's edges for the pulse at this station

@@ -84,8 +84,54 @@ struct LineStationList: View {
                     )
                 }
                 .buttonStyle(.plain)
+                if let next = list.stations.at(index + 1),
+                   let border = BoroughBorder.between(station, next, line: line, joined: list.joined[index]) {
+                    border
+                }
             }
         }
+    }
+}
+
+/// Where the line crosses into another borough: a rule across the list and the
+/// track, with the borough it leaves above and the one it enters below.
+struct BoroughBorder: View {
+    let line: SubwayLine
+    let from: String
+    let to: String
+    /// Whether the track runs on through the border
+    var joined = true
+
+    /// The border between two stops in order, if they're in different boroughs.
+    static func between(_ a: Station, _ b: Station, line: SubwayLine, joined: Bool = true) -> BoroughBorder? {
+        guard let from = LineMaps.borough(of: a), let to = LineMaps.borough(of: b), from != to else { return nil }
+        return BoroughBorder(line: line, from: from, to: to, joined: joined)
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Rectangle()
+                .fill(joined ? line.bg_color : Color.clear)
+                .frame(width: 6)
+                .frame(width: 24)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(from.uppercased())
+                Spacer(minLength: 0)
+                Text(to.uppercased())
+            }
+            .font(DashboardStyle.medium(11))
+            .tracking(0.8)
+            .foregroundStyle(DashboardStyle.secondary)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.vertical, 7)
+        }
+        .frame(height: 50)
+        // The threshold itself, crossing the track
+        .overlay {
+            Rectangle().fill(Color.white.opacity(0.4)).frame(height: 1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Leaves \(from) for \(to)")
     }
 }
 

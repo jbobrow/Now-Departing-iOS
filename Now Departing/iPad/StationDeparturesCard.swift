@@ -21,20 +21,39 @@ struct StationDeparturesCard: View {
 
     @EnvironmentObject var stationDataManager: StationDataManager
 
+    private var nameLink: some View {
+        NavigationLink(value: DashboardRoute.station(station)) {
+            Text(station.display)
+                .font(DashboardStyle.bold(22))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows every line at this station")
+    }
+
+    private var transferBullets: some View {
+        ForEach(stationDataManager.transfers(at: station, from: line.id), id: \.self) { id in
+            DashboardLineBullet(line: SubwayLineFactory.line(for: id), size: 22)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
-                NavigationLink(value: DashboardRoute.station(station)) {
-                    Text(station.display)
-                        .font(DashboardStyle.bold(22))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Shows every line at this station")
-                ForEach(stationDataManager.transfers(at: station, from: line.id), id: \.self) { id in
-                    DashboardLineBullet(line: SubwayLineFactory.line(for: id), size: 22)
+                // Transfers follow the name when they fit; a big complex like Times
+                // Square puts them on their own line rather than squeezing the name
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        nameLink.fixedSize()
+                        transferBullets
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        nameLink
+                        FlowLayout(spacing: 4) { transferBullets }
+                            .padding(.bottom, 10)
+                    }
                 }
                 Spacer(minLength: 8)
                 if let onClose {

@@ -11,8 +11,6 @@ import SwiftUI
 import CoreLocation
 
 struct AddFavoritePopover: View {
-    /// Shown as a centered sheet rather than a popover pointing at a tile
-    var inSheet = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var favoritesManager: FavoritesManager
@@ -42,9 +40,6 @@ struct AddFavoritePopover: View {
         .padding(22)
         .frame(width: 420)
         .frame(minHeight: 520, alignment: .top)
-        // In a sheet, the card color fills it and the steps sit in the middle
-        .frame(maxWidth: inSheet ? .infinity : nil, maxHeight: inSheet ? .infinity : nil, alignment: .top)
-        .padding(.top, inSheet ? 12 : 0)
         .background(DashboardStyle.card)
         .preferredColorScheme(.dark)
         .onReceive(timer) { now = $0 }
@@ -145,6 +140,10 @@ struct AddFavoritePopover: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        if search.isEmpty, let next = matches.at(index + 1),
+                           let border = BoroughBorder.between(candidate, next, line: line) {
+                            border
+                        }
                     }
                 }
             }
