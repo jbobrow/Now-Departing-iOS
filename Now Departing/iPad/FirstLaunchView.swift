@@ -21,9 +21,6 @@ struct FirstLaunchView: View {
     @EnvironmentObject var favoritesManager: FavoritesManager
     @State private var showingAddFavorite = false
 
-    private static let gridSlots: [String?] = ["1", "2", "3", nil, "4", "5", "6", "7", "A", "C", "E", "G",
-                                               "B", "D", "F", "M", "N", "Q", "R", "W", "J", "Z", "L", nil]
-
     var body: some View {
         GeometryReader { proxy in
             let wide = proxy.size.width >= 900
@@ -206,20 +203,11 @@ struct FirstLaunchView: View {
             title: "Or browse any line",
             text: "Its route, every station, and the next trains both ways."
         ) {
-            // Fixed cells with the same gap across and down, so every circle has
-            // equal space on all four sides
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(48), spacing: 14), count: 4), spacing: 14) {
-                ForEach(Array(Self.gridSlots.enumerated()), id: \.offset) { _, id in
-                    if let id {
-                        let line = SubwayLineFactory.line(for: id)
-                        NavigationLink(value: DashboardRoute.lineMap(line)) {
-                            DashboardLineBullet(line: line, size: 48)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Color.clear.frame(width: 48, height: 48)
-                    }
+            LineGrid { line in
+                NavigationLink(value: DashboardRoute.lineMap(line)) {
+                    DashboardLineBullet(line: line, size: 48)
                 }
+                .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity)
         } footer: {

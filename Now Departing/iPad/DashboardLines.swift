@@ -2,8 +2,8 @@
 //  DashboardLines.swift
 //  Now Departing
 //
-//  The dashboard's Lines section: every line as a circle, and a map card for the
-//  one picked, with the signature at the bottom of the column.
+//  The dashboard's Lines section: a map card for one line, whose circle opens a
+//  grid of every line, with the signature at the bottom of the column.
 //
 
 import SwiftUI
@@ -17,6 +17,7 @@ struct DashboardLinesSection: View {
     /// Remembered between launches, like a tab you left open
     @AppStorage("dashboardSelectedLine") private var selectedLineId = "6"
     @State private var showAbout = false
+    @State private var showingLines = false
     /// Opened once the About sheet has closed
     @State private var afterAbout: AboutSheet.AboutDestination?
     @State private var aboutDestination: AboutSheet.AboutDestination?
@@ -27,19 +28,6 @@ struct DashboardLinesSection: View {
     @State private var now = Date()
     private let timer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
-    private static let gridSpacing: CGFloat = 10
-
-    /// The canvas's order. In four columns the blanks keep each color group on its own row.
-    private var slots: [String?] {
-        if layout == .landscape {
-            return ["1", "2", "3", "4", "5", "6", "7", "A", "C", "E", "G",
-                    "B", "D", "F", "M", "N", "Q", "R", "W", "J", "Z", "L"]
-        }
-        return ["1", "2", "3", nil, "4", "5", "6", "7", "A", "C", "E", "G",
-                "B", "D", "F", "M", "N", "Q", "R", "W", "J", "Z", "L", nil]
-    }
-
-    private var columnCount: Int { layout == .landscape ? 11 : 4 }
     private var selectedLine: SubwayLine { SubwayLineFactory.line(for: selectedLineId) }
 
     var body: some View {
@@ -49,18 +37,12 @@ struct DashboardLinesSection: View {
             // Sized to fit the column without scrolling: the map gives up height
             // first when space is short, and the signature sits at the bottom
             if layout == .landscape {
-                grid
-                    .padding(.bottom, 4)
                 // The map takes whatever height the column has left
                 routeCard(mapHeight: .infinity)
                     .layoutPriority(1)
             } else {
-                HStack(alignment: .top, spacing: layout.isCompact ? 24 : 32) {
-                    grid
-                        .frame(width: 4 * layout.lineCircle + 3 * 16)
-                    routeCard(mapHeight: layout.isCompact ? 368 : 460)
-                }
-                .layoutPriority(1)
+                routeCard(mapHeight: layout.isCompact ? 368 : 460)
+                    .layoutPriority(1)
             }
 
             Spacer(minLength: 12)
@@ -120,31 +102,6 @@ struct DashboardLinesSection: View {
         }
     }
 
-    private var grid: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: Self.gridSpacing), count: columnCount),
-            spacing: Self.gridSpacing
-        ) {
-            ForEach(Array(slots.enumerated()), id: \.offset) { _, id in
-                if let id {
-                    let line = SubwayLineFactory.line(for: id)
-                    Button {
-                        selectedLineId = id
-                    } label: {
-                        // No alert signs here: they're on the trains themselves
-                        DashboardLineBullet(line: line, size: layout.lineCircle)
-                    }
-                    .buttonStyle(.plain)
-                    // The picked line stands out by dimming the rest, with no outline
-                    .opacity(id == selectedLineId ? 1 : 0.4)
-                    .accessibilityAddTraits(id == selectedLineId ? .isSelected : [])
-                } else {
-                    Color.clear.frame(width: layout.lineCircle, height: layout.lineCircle)
-                }
-            }
-        }
-    }
-
     private func routeCard(mapHeight: CGFloat) -> some View {
         let stations = stationDataManager.stations(for: selectedLineId) ?? []
         let terminals = DirectionHelper.getTerminalStationNames(for: selectedLineId, stationDataManager: stationDataManager)
@@ -152,6 +109,7 @@ struct DashboardLinesSection: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
+                linePicker
                 Text(title(terminals: terminals))
                     .font(DashboardStyle.bold(22))
                     .lineLimit(1)
@@ -201,11 +159,53 @@ struct DashboardLinesSection: View {
         )
     }
 
+    /// The picked line's circle, which opens every line to choose from
+    private var linePicker: some View {
+        Button {
+            showingLines = true
+        } label: {
+            HStack(spacing: 6) {
+                DashboardLineBullet(line: selectedLine, size: 44)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(DashboardStyle.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(selectedLine.label) line")
+        .accessibilityHint("Choose another line")
+        .popover(isPresented: $showingLines, arrowEdge: .top) {
+            LineGrid(size: 56, spacing: 16) { line in
+                Button {
+                    selectedLineId = line.id
+                    showingLines = false
+                } label: {
+                    DashboardLineBullet(line: line, size: 56)
+                        // The one showing now gets a ring
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.white, lineWidth: 3)
+                                .padding(-6)
+                                .opacity(line.id == selectedLineId ? 1 : 0)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(line.id == selectedLineId ? .isSelected : [])
+            }
+            // The same room on every side of the grid
+            .padding(24)
+            .presentationCompactAdaptation(.popover)
+            .presentationBackground(DashboardStyle.card)
+            .preferredColorScheme(.dark)
+        }
+    }
+
     private func title(terminals: (north: String?, south: String?)) -> String {
         guard let north = terminals.north, let south = terminals.south else {
             return "\(selectedLine.label) train"
         }
-        return "\(selectedLine.label) · \(north) to \(south)"
+        return "\(north) to \(south)"
     }
 
     private static func closest(in stations: [Station], to location: CLLocation) -> Station? {

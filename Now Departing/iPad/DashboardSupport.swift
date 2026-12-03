@@ -84,13 +84,6 @@ enum DashboardLayout: Equatable {
     var sectionSpacing: CGFloat { isCompact ? 24 : 28 }
     /// The countdown on a favorite tile
     var heroTime: CGFloat { isCompact ? 44 : 52 }
-    var lineCircle: CGFloat {
-        switch self {
-        case .landscape: return 46
-        case .portrait: return 58
-        case .compactPortrait: return 48
-        }
-    }
     var addTileWidth: CGFloat {
         switch self {
         case .landscape: return 132
@@ -243,4 +236,32 @@ struct PulseRing: View {
                 }
             }
     }
+}
+
+/// Every line in four columns of fixed cells, with the same gap across and down,
+/// so each circle has equal room on all four sides wherever the grid appears:
+/// the Lines card's picker, the welcome, and adding a favorite.
+struct LineGrid<Cell: View>: View {
+    var size: CGFloat = 48
+    var spacing: CGFloat = 14
+    @ViewBuilder let cell: (SubwayLine) -> Cell
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(size), spacing: spacing), count: 4), spacing: spacing) {
+            ForEach(Array(LineGridSlots.all.enumerated()), id: \.offset) { _, id in
+                if let id {
+                    cell(SubwayLineFactory.line(for: id))
+                } else {
+                    Color.clear.frame(width: size, height: size)
+                }
+            }
+        }
+        .fixedSize()
+    }
+}
+
+enum LineGridSlots {
+    /// The canvas's order. In four columns the blanks keep each color group on its own row.
+    static let all: [String?] = ["1", "2", "3", nil, "4", "5", "6", "7", "A", "C", "E", "G",
+                                 "B", "D", "F", "M", "N", "Q", "R", "W", "J", "Z", "L", nil]
 }

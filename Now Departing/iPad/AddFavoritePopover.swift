@@ -24,9 +24,6 @@ struct AddFavoritePopover: View {
     @State private var now = Date()
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    private static let gridSlots: [String?] = ["1", "2", "3", nil, "4", "5", "6", "7", "A", "C", "E", "G",
-                                               "B", "D", "F", "M", "N", "Q", "R", "W", "J", "Z", "L", nil]
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let line, let station {
@@ -53,20 +50,15 @@ struct AddFavoritePopover: View {
     private var lineStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeader(title: "Choose a line", step: 1, back: nil)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 14) {
-                ForEach(Array(Self.gridSlots.enumerated()), id: \.offset) { _, id in
-                    if let id {
-                        Button {
-                            line = SubwayLineFactory.line(for: id)
-                        } label: {
-                            DashboardLineBullet(line: SubwayLineFactory.line(for: id), size: 60)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Color.clear.frame(width: 60, height: 60)
-                    }
+            LineGrid(size: 60, spacing: 18) { line in
+                Button {
+                    self.line = line
+                } label: {
+                    DashboardLineBullet(line: line, size: 60)
                 }
+                .buttonStyle(.plain)
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
