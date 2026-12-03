@@ -26,6 +26,15 @@ struct AboutSheet: View {
         }
     }
 
+    /// The tallest the sheet can be: the window less a margin, and never more than
+    /// fits comfortably on the smallest iPad
+    private static var maxHeight: CGFloat {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first
+        return min(940, (window?.bounds.height ?? 1000) - 60)
+    }
+
     private var page: some View {
         AboutView(app: .nowDeparting) {
             AboutRow(title: "How it works", systemImage: "questionmark.circle") {
@@ -45,8 +54,9 @@ struct AboutSheet: View {
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
                 } action: { _, height in
-                    // Never taller than fits comfortably on the smallest iPad
-                    contentHeight = min(max(height, 400), 940)
+                    // Never taller than the window has room for (iPhone Duo sideways is
+                    // 669 pt tall); past that, the page scrolls
+                    contentHeight = min(max(height, 400), Self.maxHeight)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(width: 540, height: contentHeight)

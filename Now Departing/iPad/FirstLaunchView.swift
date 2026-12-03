@@ -96,7 +96,7 @@ struct FirstLaunchView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 (Text("Know when your train is coming.\nThat's it. ")
-                    + Text("iPad Edition, and lots more!").foregroundColor(DashboardStyle.secondary))
+                    + Text(DashboardWidth.isPad ? "iPad Edition, and lots more!" : "Made for iPhone Duo, and lots more!").foregroundColor(DashboardStyle.secondary))
                     .font(DashboardStyle.regular(22))
                 Text("Three ways to start. Each one becomes part of this screen as you use it.")
                     .font(DashboardStyle.regular(15))
