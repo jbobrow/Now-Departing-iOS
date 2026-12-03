@@ -28,6 +28,8 @@ struct TrainDetailView: View {
     @State private var showingAlerts = false
     @State private var countedForReview = false
     @State private var now = Date()
+    /// Taller than wide: the stops on the way get the room under the countdown
+    @State private var isTall = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     init(line: SubwayLine, station: Station, direction: String) {
@@ -56,6 +58,16 @@ struct TrainDetailView: View {
                     }
                     .padding(.bottom, 24)
                 }
+            } else if isTall {
+                countdownTop
+                onItsWay
+                    .padding(.top, 28)
+                HStack(alignment: .bottom, spacing: 16) {
+                    actions
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    otherDirectionCard
+                        .frame(width: 380)
+                }
             } else {
                 HStack(alignment: .top, spacing: 40) {
                     countdown
@@ -72,6 +84,7 @@ struct TrainDetailView: View {
         .padding(.top, 16)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isTall = $0 }
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .swipeBackEnabled()
@@ -148,6 +161,15 @@ struct TrainDetailView: View {
 
     private var countdown: some View {
         VStack(alignment: .leading, spacing: 0) {
+            countdownTop
+            Spacer(minLength: 24)
+            actions
+        }
+    }
+
+    /// The station, the direction, and the big countdown with the trains after it
+    private var countdownTop: some View {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 16) {
                 DashboardLineBullet(line: line, size: 64)
                 VStack(alignment: .leading, spacing: 4) {
@@ -223,23 +245,23 @@ struct TrainDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 14)
             }
-
-            Spacer(minLength: 24)
-
-            HStack(spacing: 14) {
-                ActionButton(title: "Get Directions", systemImage: "figure.walk") {
-                    openDirections()
-                }
-                ActionButton(
-                    title: favorite == nil ? "Add to Favorites" : "In Favorites",
-                    systemImage: favorite == nil ? "heart" : "heart.fill",
-                    isOn: favorite != nil
-                ) {
-                    toggleFavorite()
-                }
-            }
-            .frame(maxWidth: 640)
         }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 14) {
+            ActionButton(title: "Get Directions", systemImage: "figure.walk") {
+                openDirections()
+            }
+            ActionButton(
+                title: favorite == nil ? "Add to Favorites" : "In Favorites",
+                systemImage: favorite == nil ? "heart" : "heart.fill",
+                isOn: favorite != nil
+            ) {
+                toggleFavorite()
+            }
+        }
+        .frame(maxWidth: 640)
     }
 
     private var heroText: String {

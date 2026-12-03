@@ -95,7 +95,15 @@ struct StationDetailView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 28) {
                         lineRows
-                        aside.frame(maxWidth: 560, alignment: .leading)
+                        if sizeClass == .compact {
+                            aside
+                        } else {
+                            // Side by side, so the width under the lines isn't left empty
+                            HStack(alignment: .top, spacing: 40) {
+                                alsoNearby.frame(maxWidth: .infinity, alignment: .topLeading)
+                                serviceChanges.frame(maxWidth: .infinity, alignment: .topLeading)
+                            }
+                        }
                     }
                     .padding(.bottom, 24)
                 }
@@ -246,73 +254,82 @@ struct StationDetailView: View {
 
     private var aside: some View {
         VStack(alignment: .leading, spacing: 24) {
-            let changed = platforms.filter { serviceAlertsManager.hasActiveAlerts(for: $0.line.id) }
-            if !changed.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(changed) { platform in
-                        Button {
-                            alertLine = platform.line
-                        } label: {
-                            HStack(alignment: .top, spacing: 12) {
-                                DashboardLineBullet(line: platform.line, size: 28)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Service change")
-                                        .font(DashboardStyle.bold(15))
-                                    Text(serviceAlertsManager.alerts(for: platform.line.id).first?.headerText ?? "")
-                                        .font(DashboardStyle.regular(13))
-                                        .foregroundStyle(DashboardStyle.secondary)
-                                        .lineLimit(3)
-                                        .multilineTextAlignment(.leading)
-                                }
-                                Spacer(minLength: 0)
+            serviceChanges
+            alsoNearby
+        }
+    }
+
+    @ViewBuilder
+    private var serviceChanges: some View {
+        let changed = platforms.filter { serviceAlertsManager.hasActiveAlerts(for: $0.line.id) }
+        if !changed.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(changed) { platform in
+                    Button {
+                        alertLine = platform.line
+                    } label: {
+                        HStack(alignment: .top, spacing: 12) {
+                            DashboardLineBullet(line: platform.line, size: 28)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Service change")
+                                    .font(DashboardStyle.bold(15))
+                                Text(serviceAlertsManager.alerts(for: platform.line.id).first?.headerText ?? "")
+                                    .font(DashboardStyle.regular(13))
+                                    .foregroundStyle(DashboardStyle.secondary)
+                                    .lineLimit(3)
+                                    .multilineTextAlignment(.leading)
                             }
-                            .foregroundStyle(.white)
-                            .padding(14)
-                            .background(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(DashboardStyle.alertYellow.opacity(0.12))
-                            )
+                            Spacer(minLength: 0)
                         }
-                        .buttonStyle(.plain)
+                        .foregroundStyle(.white)
+                        .padding(14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(DashboardStyle.alertYellow.opacity(0.12))
+                        )
                     }
+                    .buttonStyle(.plain)
                 }
             }
+        }
+    }
 
-            let nearby = NearbyStation.around(station, in: stationDataManager, limit: 4)
-            if !nearby.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ALSO NEARBY")
-                        .font(DashboardStyle.medium(13))
-                        .tracking(0.6)
-                        .foregroundStyle(DashboardStyle.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(nearby) { other in
-                        NavigationLink(value: DashboardRoute.station(other.station)) {
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(other.station.display)
-                                        .font(DashboardStyle.bold(15))
-                                        .lineLimit(1)
-                                    Text("\(Self.distanceText(other.meters)) away")
-                                        .font(DashboardStyle.regular(13))
-                                        .foregroundStyle(DashboardStyle.secondary)
-                                }
-                                Spacer(minLength: 8)
-                                HStack(spacing: 3) {
-                                    ForEach(other.lineIds, id: \.self) { id in
-                                        DashboardLineBullet(line: SubwayLineFactory.line(for: id), size: 22)
-                                    }
+    @ViewBuilder
+    private var alsoNearby: some View {
+        let nearby = NearbyStation.around(station, in: stationDataManager, limit: 4)
+        if !nearby.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("ALSO NEARBY")
+                    .font(DashboardStyle.medium(13))
+                    .tracking(0.6)
+                    .foregroundStyle(DashboardStyle.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(nearby) { other in
+                    NavigationLink(value: DashboardRoute.station(other.station)) {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(other.station.display)
+                                    .font(DashboardStyle.bold(15))
+                                    .lineLimit(1)
+                                Text("\(Self.distanceText(other.meters)) away")
+                                    .font(DashboardStyle.regular(13))
+                                    .foregroundStyle(DashboardStyle.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            HStack(spacing: 3) {
+                                ForEach(other.lineIds, id: \.self) { id in
+                                    DashboardLineBullet(line: SubwayLineFactory.line(for: id), size: 22)
                                 }
                             }
-                            .foregroundStyle(.white)
-                            .padding(.vertical, 10)
-                            .overlay(alignment: .bottom) {
-                                Rectangle().fill(DashboardStyle.rule).frame(height: 1)
-                            }
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .foregroundStyle(.white)
+                        .padding(.vertical, 10)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(DashboardStyle.rule).frame(height: 1)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
