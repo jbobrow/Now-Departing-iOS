@@ -45,11 +45,17 @@ struct DashboardLinesSection: View {
                     .layoutPriority(1)
             }
 
-            Spacer(minLength: 12)
+            if layout.isPhone {
+                // iPhone Duo's inner screen gives the map the room; About is on the
+                // Lines page when folded
+                Color.clear.frame(height: 24)   // clear of the home indicator
+            } else {
+                Spacer(minLength: 12)
 
-            SignatureButton { showAbout = true }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 36)   // clear of the home indicator
+                SignatureButton { showAbout = true }
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 36)   // clear of the home indicator
+            }
         }
         .task(id: selectedLineId) {
             // Trains on the picked line, refreshed while the dashboard is up

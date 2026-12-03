@@ -43,7 +43,8 @@ struct DashboardView: View {
                     }
                     // Columns run to the bottom of the screen, so their fades sit at its edge;
                     // each column pads its own content clear of the home indicator
-                    .ignoresSafeArea(.container, edges: .bottom)
+                    // On iPhone Duo, with the status bar hidden, every edge: the screen is all theirs
+                    .ignoresSafeArea(.container, edges: DashboardWidth.isPad ? .bottom : .all)
                     // The dashboard settles in as the welcome lifts away
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 } else {
@@ -72,6 +73,8 @@ struct DashboardView: View {
             path = NavigationPath()
         })
         .onReceive(timer) { currentTime = $0 }
+        // Unfolded, iPhone Duo uses the whole screen; iPad keeps its status bar
+        .statusBarHidden(!DashboardWidth.isPad)
     }
 
     /// The welcome has done its job; a new install learns the rest as it goes,

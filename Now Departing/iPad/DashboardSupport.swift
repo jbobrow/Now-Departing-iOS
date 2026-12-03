@@ -108,7 +108,7 @@ enum DashboardLayout: Equatable {
         case .phonePortrait, .phoneLandscape: return 20
         }
     }
-    var topPadding: CGFloat { isPhone ? 12 : 20 }
+    var topPadding: CGFloat { 20 }
     var sectionSpacing: CGFloat { isPhone ? 18 : (isCompact ? 24 : 28) }
     /// The countdown on a favorite tile
     var heroTime: CGFloat { isPhone ? 40 : (isCompact ? 44 : 52) }
