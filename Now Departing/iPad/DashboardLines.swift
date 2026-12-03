@@ -70,6 +70,9 @@ struct DashboardLinesSection: View {
             if phase == .active { trips.refresh() }
         }
         .onReceive(timer) { now = $0 }
+        // Folding an iPhone Duo swaps the dashboard out: take the sheet with it.
+        // (Not the full-screen pages, whose own showing fires this too.)
+        .onDisappear { showAbout = false }
         .fullScreenCover(item: $aboutDestination) { destination in
             aboutPage(destination)
         }

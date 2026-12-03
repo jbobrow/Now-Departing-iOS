@@ -80,6 +80,7 @@ struct PagedTabView<Page: View>: View {
                         .environment(\.pagedTabReselectCount, reselectCounts[tab.id, default: 0])
                         .environment(\.pagedTabLeftCount, leftCounts[tab.id, default: 0])
                         .environment(\.pagedTabBarInset, railWidth > 0 ? 0 : barInset)
+                        .environment(\.pagedTabHasRail, railWidth > 0)
                         .id(tab.id)
                 }
             }
@@ -424,6 +425,8 @@ extension EnvironmentValues {
     /// How far the bar reaches above the bottom safe area. The bar floats over the pages and
     /// their safe area doesn't make room for it, so their lists add this at the bottom.
     @Entry var pagedTabBarInset: CGFloat = 0
+    /// Whether the tabs are in a side rail, as on the outside of iPhone Duo
+    @Entry var pagedTabHasRail = false
 }
 
 extension View {

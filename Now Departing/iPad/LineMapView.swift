@@ -73,6 +73,8 @@ struct LineMapView: View {
     private var isCompact: Bool { sizeClass == .compact }
     private static let panelWidth: CGFloat = 360
 
+    private var phoneStations: Bool { showsStations && !DashboardWidth.isPad }
+
     var body: some View {
         GeometryReader { proxy in
             let safe = proxy.safeAreaInsets
@@ -104,7 +106,8 @@ struct LineMapView: View {
                             trips: trips.trips,
                             isLoaded: trips.lastUpdated != nil,
                             now: now,
-                            columns: isCompact ? 1 : 2
+                            // Side by side only with room for both: not iPhone Duo upright
+                            columns: isCompact || proxy.size.width < 800 ? 1 : 2
                         )
                         .padding(.top, 8)
                     } else if isCompact {
@@ -126,7 +129,22 @@ struct LineMapView: View {
                 }
                 .padding(.horizontal, isCompact ? 20 : 40)
                 .padding(.top, 16)
-                .padding(.bottom, isCompact ? 0 : 24)
+                .padding(.bottom, isCompact || phoneStations ? 0 : 24)
+                // On iPhone Duo the stations run on to the bottom edge
+                .ignoresSafeArea(.container, edges: phoneStations ? .bottom : [])
+            }
+            // A tapped stop's card floats over the header and panel too, never under them
+            .overlayPreferenceValue(SelectedStopAnchorKey.self) { anchor in
+                GeometryReader { overlay in
+                    if let anchor, let selected, !showsStations {
+                        LineMapCanvas.floating(
+                            stopPopover(selected),
+                            by: overlay[anchor],
+                            in: overlay.size,
+                            width: 400
+                        )
+                    }
+                }
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -168,7 +186,16 @@ struct LineMapView: View {
             .background(Capsule().fill(Color.black.opacity(0.82)))
     }
 
+    /// The whole title and the updated note where they fit; on a narrower screen
+    /// (iPhone Duo upright) the note goes and the title takes two lines
     private var headerRow: some View {
+        ViewThatFits(in: .horizontal) {
+            headerRow(wide: true)
+            headerRow(wide: false)
+        }
+    }
+
+    private func headerRow(wide: Bool) -> some View {
         HStack(alignment: .center, spacing: 14) {
             BackButtons { dismiss() }
 
@@ -177,23 +204,26 @@ struct LineMapView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(DashboardStyle.bold(22))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .font(DashboardStyle.bold(wide ? 22 : 17))
+                    .lineLimit(wide ? 1 : 2)
+                    .fixedSize(horizontal: wide, vertical: false)
                 Text(subtitle)
                     .font(DashboardStyle.regular(13))
                     .foregroundStyle(DashboardStyle.secondary)
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 8)
 
             MapStationsSwitch(showsStations: $showsStations)
+                .fixedSize()
 
-            if let note = TimeFormatter.updatedNote(lastUpdated: trips.lastUpdated, isOffline: trips.isOffline, currentTime: now) {
+            if wide, let note = TimeFormatter.updatedNote(lastUpdated: trips.lastUpdated, isOffline: trips.isOffline, currentTime: now) {
                 Text(note)
                     .font(DashboardStyle.regular(13))
                     .foregroundStyle(DashboardStyle.secondary)
                     .monospacedDigit()
+                    .fixedSize()
             }
         }
     }
@@ -319,7 +349,6 @@ struct LineMapView: View {
                     let key = LineMapCanvas.key(station)
                     selectedKey = selectedKey == key ? nil : key
                 },
-                selectedContent: selected.map { AnyView(stopPopover($0)) },
                 trainsPerDirection: 2,
                 zoom: zoom,
                 pan: pan,
@@ -544,6 +573,7 @@ struct MapStationsSwitch: View {
             Text(title)
                 .font(DashboardStyle.medium(15))
                 .foregroundStyle(.white)
+                .fixedSize()
                 .padding(.horizontal, 18)
                 .frame(height: 40)
                 .background(Capsule().fill(isOn ? Color(white: 0.39) : Color.clear))

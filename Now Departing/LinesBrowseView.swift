@@ -54,6 +54,7 @@ struct LineSelectionView: View {
     @EnvironmentObject var locationManager: LocationManager
     @State private var selectedLineId: String? = nil
     @State private var showAbout = false
+    @Environment(\.pagedTabHasRail) private var hasRail
     /// Picked on the About page: shown once that sheet has closed.
     @State private var afterAbout: AboutDestination?
     @State private var aboutDestination: AboutDestination?
@@ -140,6 +141,8 @@ struct LineSelectionView: View {
                     }
                 }
             }
+                // iPhone Duo folded: an × too, as the swipe down isn't enough there
+                .sheetCloseButton(hasRail)
                 .presentationDetents([.large])
                 .presentationCornerRadius(22)
                 .presentationBackground(.regularMaterial)

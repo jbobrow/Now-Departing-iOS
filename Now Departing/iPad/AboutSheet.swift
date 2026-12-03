@@ -36,6 +36,12 @@ struct AboutSheet: View {
     }
 
     private var page: some View {
+        // A way out besides the swipe, needed once an iPhone Duo folds with the
+        // sheet still up
+        aboutPage.sheetCloseButton()
+    }
+
+    private var aboutPage: some View {
         AboutView(app: .nowDeparting) {
             AboutRow(title: "How it works", systemImage: "questionmark.circle") {
                 open(.welcome)
@@ -63,6 +69,35 @@ struct AboutSheet: View {
                 .presentationSizing(.fitted)
         } else {
             page
+        }
+    }
+}
+
+/// An × in a sheet's top corner that closes it
+private struct SheetCloseButton: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 32, height: 32)
+                .background(.thinMaterial, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(16)
+        .accessibilityLabel("Close")
+    }
+}
+
+extension View {
+    /// Puts an × in the top trailing corner, when shown, that closes the sheet this is in
+    func sheetCloseButton(_ shown: Bool = true) -> some View {
+        overlay(alignment: .topTrailing) {
+            if shown { SheetCloseButton() }
         }
     }
 }

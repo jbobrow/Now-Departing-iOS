@@ -71,20 +71,17 @@ struct LineMapCanvas: View {
                         .position(train.point)
                 }
 
-                if let selectedKey, let point = points[selectedKey], let selectedContent {
-                    // Hovers just under the stop, or over it near the bottom, slid
-                    // sideways to stay on screen
-                    let below = point.y < proxy.size.height * 0.6
-                    let half = selectedContentWidth / 2 + 16
-                    let x = min(max(point.x, half), max(half, proxy.size.width - half))
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .overlay(alignment: below ? .top : .bottom) {
-                            selectedContent
-                                .fixedSize()
-                                .offset(x: x - point.x, y: below ? 18 : -18)
-                        }
-                        .position(point)
+                if let selectedKey, let point = points[selectedKey] {
+                    if let selectedContent {
+                        Self.floating(selectedContent, by: point, in: proxy.size, width: selectedContentWidth)
+                    } else {
+                        // Whoever holds the map floats the card, over everything
+                        // else on screen too, from where this says the stop is
+                        Color.clear
+                            .frame(width: 1, height: 1)
+                            .anchorPreference(key: SelectedStopAnchorKey.self, value: .center) { $0 }
+                            .position(point)
+                    }
                 }
             }
             .contentShape(Rectangle())
@@ -438,5 +435,31 @@ struct TrainPill: View {
         .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text.map { "\(line.label) train, \($0) away" } ?? "\(line.label) train")
+    }
+}
+
+extension LineMapCanvas {
+    /// A selected stop's card: just under the stop, or over it near the bottom,
+    /// slid sideways to stay on screen
+    static func floating<Content: View>(_ content: Content, by point: CGPoint, in size: CGSize, width: CGFloat) -> some View {
+        let below = point.y < size.height * 0.6
+        let half = width / 2 + 16
+        let x = min(max(point.x, half), max(half, size.width - half))
+        return Color.clear
+            .frame(width: 1, height: 1)
+            .overlay(alignment: below ? .top : .bottom) {
+                content
+                    .fixedSize()
+                    .offset(x: x - point.x, y: below ? 18 : -18)
+            }
+            .position(point)
+    }
+}
+
+/// Where the selected stop is on a map that leaves its card to the view holding it
+struct SelectedStopAnchorKey: PreferenceKey {
+    static let defaultValue: Anchor<CGPoint>? = nil
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+        value = value ?? nextValue()
     }
 }

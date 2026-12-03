@@ -48,9 +48,20 @@ struct DashboardDestination: View {
         case .lineMap(let line):
             LineMapView(line: line)
                 .zoomDestination(id: LineMapView.zoomID(line), in: zoomNamespace)
+                .phoneFullScreen()
         case .station(let station):
             StationDetailView(station: station)
+                .phoneFullScreen()
         }
+    }
+}
+
+extension View {
+    /// On iPhone Duo's inner screen the status bar is hidden, so a screen opened from
+    /// the dashboard runs into its top and side too, as the dashboard does. iPad
+    /// keeps its safe area.
+    func phoneFullScreen() -> some View {
+        ignoresSafeArea(.container, edges: DashboardWidth.isPad ? [] : [.top, .horizontal])
     }
 }
 

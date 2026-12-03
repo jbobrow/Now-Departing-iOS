@@ -62,11 +62,20 @@ struct TrainDetailView: View {
                 countdownTop
                 onItsWay
                     .padding(.top, 28)
-                HStack(alignment: .bottom, spacing: 16) {
-                    actions
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    otherDirectionCard
-                        .frame(width: 380)
+                // Side by side where there's room; on a narrower screen (iPhone Duo)
+                // the other direction sits above the two buttons
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .bottom, spacing: 16) {
+                        actions
+                            .frame(minWidth: 420, maxWidth: .infinity, alignment: .leading)
+                        otherDirectionCard
+                            .frame(width: 380)
+                    }
+                    VStack(spacing: 12) {
+                        otherDirectionCard
+                        actions
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             } else {
                 HStack(alignment: .top, spacing: 40) {
@@ -220,19 +229,10 @@ struct TrainDetailView: View {
             .padding(.bottom, 8)
             .id("hero-\(direction)")
 
-            HStack(spacing: 10) {
-                ForEach(Array(times.nextTrains.dropFirst().prefix(5).enumerated()), id: \.offset) { _, train in
-                    HStack(spacing: 6) {
-                        if train.isExpress {
-                            ExpressDiamond(color: line.bg_color, size: 10)
-                        }
-                        Text(TimeFormatter.formatAdditionalTime(minutes: train.minutes, seconds: train.seconds))
-                            .font(DashboardStyle.bold(22))
-                            .monospacedDigit()
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: 44)
-                    .background(Capsule().fill(DashboardStyle.card))
+            // Up to five of the trains after it, as many as fit across
+            ViewThatFits(in: .horizontal) {
+                ForEach([5, 4, 3, 2, 1], id: \.self) { count in
+                    nextTrains(count)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -246,6 +246,26 @@ struct TrainDetailView: View {
                     .padding(.top, 14)
             }
         }
+    }
+
+    private func nextTrains(_ count: Int) -> some View {
+        HStack(spacing: 10) {
+            ForEach(Array(times.nextTrains.dropFirst().prefix(count).enumerated()), id: \.offset) { _, train in
+                HStack(spacing: 6) {
+                    if train.isExpress {
+                        ExpressDiamond(color: line.bg_color, size: 10)
+                    }
+                    Text(TimeFormatter.formatAdditionalTime(minutes: train.minutes, seconds: train.seconds))
+                        .font(DashboardStyle.bold(22))
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .background(Capsule().fill(DashboardStyle.card))
+            }
+        }
+        .fixedSize()
     }
 
     private var actions: some View {

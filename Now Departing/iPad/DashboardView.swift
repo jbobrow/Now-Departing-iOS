@@ -59,6 +59,7 @@ struct DashboardView: View {
                 switch route {
                 case .times(let line, let station, let direction):
                     TrainDetailView(line: line, station: station, direction: direction)
+                        .phoneFullScreen()
                 case .stations, .terminals:
                     // The dashboard doesn't open the iPhone's station lists
                     EmptyView()
