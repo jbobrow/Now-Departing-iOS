@@ -18,6 +18,18 @@ struct DashboardFavoritesRow: View {
     @State private var showingAddFavorite = false
     /// Removing and reordering (E4), started from a favorite's menu
     @State private var isEditing = false
+    /// While a tile is dragged: the order as it's being rearranged, which tile,
+    /// where it started, and how far it sits from its slot
+    @State private var order: [FavoriteItem]?
+    @State private var draggingId: String?
+    @State private var dragStart = 0
+    @State private var dragOffset: CGFloat = 0
+    @State private var tileWidth: CGFloat = 240
+    /// True only while a finger is down; resets on its own if the system cancels
+    /// the drag, so a lost touch can't leave the row stuck mid-drag
+    @GestureState private var isDragging = false
+
+    private var shown: [FavoriteItem] { order ?? favoritesManager.favorites }
 
     private var spacing: CGFloat { layout.isCompact ? 12 : 16 }
 
@@ -52,7 +64,7 @@ struct DashboardFavoritesRow: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: spacing) {
-                    ForEach(Array(favoritesManager.favorites.enumerated()), id: \.element.id) { index, favorite in
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, favorite in
                         FavoriteTile(
                             favorite: favorite,
                             arrivals: trainData.getTrainData(for: favorite),
@@ -64,12 +76,12 @@ struct DashboardFavoritesRow: View {
                             jiggle: index.isMultiple(of: 2) ? -0.7 : 0.7,
                             onEdit: { withAnimation { isEditing = true } }
                         )
-                        .draggable(favorite.id)
-                        .dropDestination(for: String.self) { ids, _ in
-                            guard isEditing, let id = ids.first else { return false }
-                            move(id, to: favorite.id)
-                            return true
-                        }
+                        // While editing, drag a tile along the row; the others make room
+                        .scaleEffect(draggingId == favorite.id ? 1.04 : 1)
+                        .offset(x: draggingId == favorite.id ? dragOffset : 0)
+                        .zIndex(draggingId == favorite.id ? 1 : 0)
+                        .highPriorityGesture(reorder(favorite), including: isEditing ? .all : .subviews)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tileWidth = $0 }
                         // Three tiles fill the row beside the add tile; more scroll
                         .containerRelativeFrame(.horizontal) { length, _ in
                             max(220, (length - layout.addTileWidth - 3 * spacing) / 3)
@@ -93,8 +105,14 @@ struct DashboardFavoritesRow: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                .coordinateSpace(.named(Self.rowSpace))
             }
             .scrollClipDisabled()
+            .scrollDisabled(draggingId != nil)
+            .onChange(of: isDragging) { _, dragging in
+                // Ended or cancelled, either way
+                if !dragging, draggingId != nil { finishDrag() }
+            }
         }
         .onAppear { refresh() }
         .onChange(of: favoritesManager.favorites) { _, _ in refresh() }
@@ -113,15 +131,46 @@ struct DashboardFavoritesRow: View {
 
     }
 
-    /// Puts the favorite `id` where `target` is.
-    private func move(_ id: String, to target: String) {
-        let favorites = favoritesManager.favorites
-        guard id != target,
-              let from = favorites.firstIndex(where: { $0.id == id }),
-              let to = favorites.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation {
-            // Same sense as a list's move: the index before the move, past the target when moving later
+    private static let rowSpace = "favoritesRow"
+
+    /// Drags a tile to a new place in the row. The others slide aside as it passes
+    /// their middle; the new order is saved when it's let go.
+    private func reorder(_ favorite: FavoriteItem) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.rowSpace))
+            .updating($isDragging) { _, state, _ in state = true }
+            .onChanged { value in
+                var list = order ?? favoritesManager.favorites
+                if draggingId == nil {
+                    dragStart = list.firstIndex { $0.id == favorite.id } ?? 0
+                    order = list
+                    withAnimation(.easeOut(duration: 0.15)) { draggingId = favorite.id }
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                }
+                let step = tileWidth + spacing
+                let target = min(max(dragStart + Int((value.translation.width / step).rounded()), 0), list.count - 1)
+                if let current = list.firstIndex(where: { $0.id == favorite.id }), current != target {
+                    list.move(fromOffsets: IndexSet(integer: current), toOffset: target > current ? target + 1 : target)
+                    withAnimation(.easeInOut(duration: 0.2)) { order = list }
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+                // Keep the tile under the finger, whatever slot it's in now
+                let slot = (order ?? list).firstIndex { $0.id == favorite.id } ?? dragStart
+                dragOffset = value.translation.width - CGFloat(slot - dragStart) * step
+            }
+    }
+
+    /// Saves where the dragged tile ended up and puts the row back to rest.
+    private func finishDrag() {
+        if let order, let id = draggingId,
+           let from = favoritesManager.favorites.firstIndex(where: { $0.id == id }),
+           let to = order.firstIndex(where: { $0.id == id }), from != to {
+            // Same sense as a list's move: past the target when moving later
             favoritesManager.reorderFavorites(from: IndexSet(integer: from), to: to > from ? to + 1 : to)
+        }
+        withAnimation(.spring(duration: 0.3)) {
+            dragOffset = 0
+            draggingId = nil
+            order = nil
         }
     }
 

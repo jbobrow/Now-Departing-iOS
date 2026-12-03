@@ -182,13 +182,6 @@ struct DashboardLinesSection: View {
                     showingLines = false
                 } label: {
                     DashboardLineBullet(line: line, size: 56)
-                        // The one showing now gets a ring
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.white, lineWidth: 3)
-                                .padding(-6)
-                                .opacity(line.id == selectedLineId ? 1 : 0)
-                        )
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(line.id == selectedLineId ? .isSelected : [])
