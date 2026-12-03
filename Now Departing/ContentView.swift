@@ -37,20 +37,25 @@ struct ContentView: View {
     var body: some View {
         Group {
             if isReady {
-                GeometryReader { proxy in
-                    let showsDashboard = DashboardWidth.usesDashboard(width: proxy.size.width, current: usesDashboard)
-                    Group {
-                        if showsDashboard {
-                            DashboardView(path: $dashboardPath)
-                        } else {
-                            tabsView
+                if DashboardWidth.isPad {
+                    GeometryReader { proxy in
+                        let showsDashboard = DashboardWidth.usesDashboard(width: proxy.size.width, current: usesDashboard)
+                        Group {
+                            if showsDashboard {
+                                DashboardView(path: $dashboardPath)
+                            } else {
+                                tabsView
+                            }
+                        }
+                        .onChange(of: showsDashboard, initial: true) { _, wide in
+                            guard wide != usesDashboard else { return }
+                            moveOpenScreens(toDashboard: wide)
+                            usesDashboard = wide
                         }
                     }
-                    .onChange(of: showsDashboard, initial: true) { _, wide in
-                        guard wide != usesDashboard else { return }
-                        moveOpenScreens(toDashboard: wide)
-                        usesDashboard = wide
-                    }
+                } else {
+                    // iPhone: the tabs, with nothing measuring the window around them
+                    tabsView
                 }
             } else {
                 ProgressView("Initializing...")
