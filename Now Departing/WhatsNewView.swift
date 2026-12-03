@@ -8,12 +8,17 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct WhatsNew: Identifiable {
     struct Item: Identifiable {
         let icon: String
         let title: String
         let detail: String
+        /// Only worth telling iPad people about
+        var onlyOnPad = false
+        /// Only for iPhone, such as news of the iPad app
+        var onlyOnPhone = false
 
         var id: String { title }
     }
@@ -31,6 +36,25 @@ struct WhatsNew: Identifiable {
     /// Every version with something to show, newest first. A version without
     /// an entry shows nothing.
     static let releases: [WhatsNew] = [
+        WhatsNew(version: "1.9", items: [
+            Item(icon: "ipad.landscape", title: "Now on iPad",
+                 detail: "Open Now Departing on your iPad for your favorites, the stations around you and a map of every line, all on one screen.",
+                 onlyOnPhone: true),
+            Item(icon: "ipad.landscape", title: "Made for iPad",
+                 detail: "Your favorites, the stations around you and every line, all on one screen. Narrow windows keep the familiar pages.",
+                 onlyOnPad: true),
+            Item(icon: "map", title: "Line maps",
+                 detail: "Every branch and stop of a line, with the next trains coming to your station. Pinch to zoom, or tap a stop for its trains.",
+                 onlyOnPad: true),
+            Item(icon: "tram.fill", title: "Trains and stations",
+                 detail: "A big countdown with the trains on their way, and every line at a station side by side.",
+                 onlyOnPad: true),
+            Item(icon: "rectangle.3.group", title: "An extra-large widget",
+                 detail: "Three favorites and the closest station's trains on your Home Screen.",
+                 onlyOnPad: true),
+            Item(icon: "paintbrush", title: "Widgets in every style",
+                 detail: "Line colors now read clearly on tinted and clear Home Screens, and each widget size offers just the stations it has room for."),
+        ]),
         WhatsNew(version: "1.8", art: .linePeek, items: [
             Item(icon: "hand.tap", title: "The closest station on any line",
                  detail: "Press and hold a line on the Lines page to see its closest station, the walk there, and the next trains. Tap a direction for all its times."),
@@ -47,14 +71,23 @@ struct WhatsNew: Identifiable {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     }
 
-    /// This version's entry, if it has one.
+    /// This version's entry, if it has one for this device.
     static var current: WhatsNew? {
         guard let currentVersion else { return nil }
-        return releases.first { currentVersion == $0.version || currentVersion.hasPrefix($0.version + ".") }
+        return releases
+            .first { currentVersion == $0.version || currentVersion.hasPrefix($0.version + ".") }
+            .flatMap { $0.forThisDevice }
     }
 
-    /// The newest entry, for the About page.
-    static var latest: WhatsNew? { releases.first }
+    /// The newest entry with something for this device, for the About page.
+    static var latest: WhatsNew? { releases.lazy.compactMap(\.forThisDevice).first }
+
+    /// This entry with only the items for this device; nil if none are.
+    var forThisDevice: WhatsNew? {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let shown = items.filter { isPad ? !$0.onlyOnPhone : !$0.onlyOnPad }
+        return shown.isEmpty ? nil : WhatsNew(version: version, art: art, items: shown)
+    }
 }
 
 /// The version's highlights, in the look of the first-launch walkthrough.

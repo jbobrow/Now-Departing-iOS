@@ -24,7 +24,7 @@ struct NowDepartingWidgetEntryView: View {
             case .systemLarge:
                 LargeWidgetView(entry: entry)
             case .systemExtraLarge:
-                LargeWidgetView(entry: entry)
+                ExtraLargeWidgetView(entry: entry)
             case .accessoryCircular, .accessoryRectangular, .accessoryInline:
                 SmallWidgetView(entry: entry)
             @unknown default:
@@ -70,11 +70,7 @@ struct SmallWidgetView: View {
                 // Top row: Line badge and update time
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .top) {
-                        Text(line.label)
-                            .font(.custom("HelveticaNeue-Bold", size: 28))
-                            .foregroundColor(line.fg_color)
-                            .frame(width: 44, height: 44)
-                            .background(Circle().fill(line.bg_color))
+                        WidgetLineBullet(line: line, size: 44, fontSize: 28)
 
                         Spacer()
 
@@ -178,11 +174,7 @@ struct MediumWidgetView: View {
                     // Left side - Line and station info
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Text(line.label)
-                                .font(.custom("HelveticaNeue-Bold", size: 32))
-                                .foregroundColor(line.fg_color)
-                                .frame(width: 48, height: 48)
-                                .background(Circle().fill(line.bg_color))
+                            WidgetLineBullet(line: line, size: 48, fontSize: 32)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(favorite.stationDisplay)
@@ -298,11 +290,7 @@ struct SingleFavoriteLargeView: View {
         VStack(spacing: 16) {
             // Header
             HStack(alignment: .top, spacing: 12) {
-                Text(line.label)
-                    .font(.custom("HelveticaNeue-Bold", size: 50))
-                    .foregroundColor(line.fg_color)
-                    .frame(width: 72, height: 72)
-                    .background(Circle().fill(line.bg_color))
+                WidgetLineBullet(line: line, size: 72, fontSize: 50)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(favorite.stationDisplay)
@@ -447,11 +435,7 @@ struct FavoriteRowView: View {
 
         HStack(spacing: 12) {
             // Line badge
-            Text(line.label)
-                .font(.custom("HelveticaNeue-Bold", size: 28))
-                .foregroundColor(line.fg_color)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(line.bg_color))
+            WidgetLineBullet(line: line, size: 44, fontSize: 28)
 
             // Station info
             VStack(alignment: .leading, spacing: 2) {
@@ -598,4 +582,231 @@ struct RelativeTimeView: View {
             Text(date, style: .relative)
         }
     }
+}
+
+// MARK: - Extra Large Widget View (iPad)
+
+/// The dashboard's top half on the Home Screen: up to three favorites, then the
+/// closest station's trains.
+struct ExtraLargeWidgetView: View {
+    var entry: TrainEntry
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    private static let card = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
+    private static let secondary = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
+
+    /// The layout holds still whatever's in it: three favorite spots, then the
+    /// closest station's four rows, with faint placeholders where there's nothing yet.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ForEach(0..<3, id: \.self) { index in
+                    // Each spot keeps its place; one with nothing picked stays empty
+                    if let data = entry.slots.map({ $0.at(index) ?? nil }) ?? entry.favorites.at(index) {
+                        linked(favoriteTile(data), to: data.favoriteItem.widgetURL)
+                    } else {
+                        placeholder(cornerRadius: 22) {
+                            if index == 0 && entry.favorites.isEmpty {
+                                Text("Add favorites in the app")
+                                    .font(.custom("HelveticaNeue", size: 13))
+                                    .foregroundColor(Self.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: entry.showsNearby ? 136 : .infinity)
+
+            if entry.showsNearby {
+                nearbySection(entry.nearby)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: Favorites
+
+    private func favoriteTile(_ data: FavoriteTrainData) -> some View {
+        let favorite = data.favoriteItem
+        let line = getSubwayLine(for: favorite.lineId)
+        return VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                bullet(line, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(favorite.stationDisplay)
+                        .font(.custom("HelveticaNeue-Bold", size: 13))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text(TerminalStationsHelper.getToTerminalStation(for: favorite.lineId, direction: favorite.direction))
+                        .font(.custom("HelveticaNeue", size: 12))
+                        .foregroundColor(Self.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 2)
+            // Times centered, like the dashboard's tiles
+            if let first = data.nextTrains.first {
+                DynamicTrainTimeView(arrivalDate: first, entryDate: entry.date, fullText: true, isExpress: data.isExpress(first), lineColor: line.bg_color, fontSize: 34)
+                    .font(.custom("HelveticaNeue-Bold", size: 34))
+                    .foregroundColor(.white)
+            } else {
+                Text("--")
+                    .font(.custom("HelveticaNeue-Bold", size: 34))
+                    .foregroundColor(Self.secondary)
+            }
+            Text(laterText(data.nextTrains))
+                .font(.custom("HelveticaNeue", size: 12))
+                .foregroundColor(Self.secondary)
+                .monospacedDigit()
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(cardFill))
+    }
+
+    // MARK: Closest station
+
+    private func nearbySection(_ nearby: NearbyWidgetStation?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(nearby?.name ?? "Closest station")
+                    .font(.custom("HelveticaNeue-Bold", size: 17))
+                    .foregroundColor(nearby == nil ? Self.secondary : .white)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if nearby != nil {
+                    RelativeTimeView(date: entry.lastUpdated, prefix: "Updated")
+                        .font(.custom("HelveticaNeue", size: 12))
+                        .foregroundColor(Self.secondary)
+                        .frame(maxWidth: 200, alignment: .trailing)
+                } else {
+                    Text("Appears once the app finds trains near you")
+                        .font(.custom("HelveticaNeue", size: 12))
+                        .foregroundColor(Self.secondary)
+                }
+            }
+            .padding(.top, 4)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.white.opacity(nearby == nil ? 0.25 : 1)).frame(height: 2)
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(0..<4, id: \.self) { index in
+                    if let row = nearby?.rows.at(index) {
+                        linked(nearbyRow(row), to: row.url)
+                    } else {
+                        placeholder(cornerRadius: 14) { EmptyView() }
+                            .frame(height: 50)
+                    }
+                }
+            }
+        }
+    }
+
+    private func nearbyRow(_ row: NearbyWidgetRow) -> some View {
+        let line = getSubwayLine(for: row.lineId)
+        return HStack(spacing: 10) {
+            bullet(line, size: 34)
+            Text(TerminalStationsHelper.getToTerminalStation(for: row.lineId, direction: row.direction))
+                .font(.custom("HelveticaNeue-Bold", size: 15))
+                .foregroundColor(.white)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 0) {
+                if let first = row.trains.first {
+                    DynamicTrainTimeView(arrivalDate: first, entryDate: entry.date, fullText: true, isExpress: row.isExpress(first), lineColor: line.bg_color, fontSize: 22)
+                        .font(.custom("HelveticaNeue-Bold", size: 22))
+                        .foregroundColor(.white)
+                } else {
+                    Text("--")
+                        .font(.custom("HelveticaNeue-Bold", size: 22))
+                        .foregroundColor(Self.secondary)
+                }
+                Text(laterText(row.trains))
+                    .font(.custom("HelveticaNeue", size: 12))
+                    .foregroundColor(Self.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 14)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(cardFill))
+    }
+
+    // MARK: Pieces
+
+    /// An empty spot, barely there.
+    private func placeholder<Content: View>(cornerRadius: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(Color.white.opacity(0.04))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+            )
+            .overlay(content())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func bullet(_ line: SubwayLine, size: CGFloat) -> some View {
+        WidgetLineBullet(line: line, size: size)
+    }
+
+    /// The cards' fill: the dashboard's dark gray in full color; tinted and clear
+    /// Home Screens draw it in their tint, so there it's a faint wash instead.
+    private var cardFill: Color {
+        renderingMode == .fullColor ? Self.card : Color.white.opacity(0.1)
+    }
+
+    /// The two trains after the next, like "6m, 12m"
+    private func laterText(_ trains: [Date]) -> String {
+        trains.dropFirst().prefix(2)
+            .map { "\(max(1, Int($0.timeIntervalSince(entry.date)) / 60))m" }
+            .joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private func linked(_ content: some View, to url: URL?) -> some View {
+        if let url {
+            Link(destination: url) { content }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Line Bullet
+
+/// A line's circle. Tinted and clear Home Screens draw a widget in a single tint,
+/// where a filled circle would swallow its letter, so there it's drawn as an
+/// outline in the accent tint instead.
+struct WidgetLineBullet: View {
+    let line: SubwayLine
+    let size: CGFloat
+    var fontSize: CGFloat? = nil
+
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        if renderingMode == .fullColor {
+            Text(line.label)
+                .font(.custom("HelveticaNeue-Bold", size: fontSize ?? size * 0.67))
+                .foregroundColor(line.fg_color)
+                .frame(width: size, height: size)
+                .background(Circle().fill(line.bg_color))
+        } else {
+            Text(line.label)
+                .font(.custom("HelveticaNeue-Bold", size: fontSize ?? size * 0.67))
+                .frame(width: size, height: size)
+                .overlay(Circle().strokeBorder(lineWidth: max(1.5, size * 0.06)))
+                .widgetAccentable()
+        }
+    }
+}
+
+private extension Array {
+    func at(_ index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
