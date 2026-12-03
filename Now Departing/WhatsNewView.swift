@@ -17,6 +17,8 @@ struct WhatsNew: Identifiable {
         let detail: String
         /// Only worth telling iPad people about
         var onlyOnPad = false
+        /// Only for iPhone, such as news of the iPad app
+        var onlyOnPhone = false
 
         var id: String { title }
     }
@@ -35,6 +37,9 @@ struct WhatsNew: Identifiable {
     /// an entry shows nothing.
     static let releases: [WhatsNew] = [
         WhatsNew(version: "1.9", items: [
+            Item(icon: "ipad.landscape", title: "Now on iPad",
+                 detail: "Open Now Departing on your iPad for your favorites, the stations around you and a map of every line, all on one screen.",
+                 onlyOnPhone: true),
             Item(icon: "ipad.landscape", title: "Made for iPad",
                  detail: "Your favorites, the stations around you and every line, all on one screen. Narrow windows keep the familiar pages.",
                  onlyOnPad: true),
@@ -77,10 +82,10 @@ struct WhatsNew: Identifiable {
     /// The newest entry with something for this device, for the About page.
     static var latest: WhatsNew? { releases.lazy.compactMap(\.forThisDevice).first }
 
-    /// This entry without the items for iPad when on iPhone; nil if that's all it had.
+    /// This entry with only the items for this device; nil if none are.
     var forThisDevice: WhatsNew? {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        let shown = items.filter { isPad || !$0.onlyOnPad }
+        let shown = items.filter { isPad ? !$0.onlyOnPhone : !$0.onlyOnPad }
         return shown.isEmpty ? nil : WhatsNew(version: version, art: art, items: shown)
     }
 }
