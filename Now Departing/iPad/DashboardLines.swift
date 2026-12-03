@@ -36,7 +36,7 @@ struct DashboardLinesSection: View {
 
             // Sized to fit the column without scrolling: the map gives up height
             // first when space is short, and the signature sits at the bottom
-            if layout == .landscape {
+            if layout.mapFills {
                 // The map takes whatever height the column has left
                 routeCard(mapHeight: .infinity)
                     .layoutPriority(1)
@@ -110,13 +110,27 @@ struct DashboardLinesSection: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
                 linePicker
-                Text(title(terminals: terminals))
-                    .font(DashboardStyle.bold(22))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text("\(stations.count) stations")
-                    .font(DashboardStyle.regular(13))
-                    .foregroundStyle(DashboardStyle.secondary)
+                // In a narrow card the count goes under the name, which can then take two lines
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        Text(title(terminals: terminals))
+                            .font(DashboardStyle.bold(22))
+                            .lineLimit(1)
+                            .fixedSize()
+                        Text("\(stations.count) stations")
+                            .font(DashboardStyle.regular(13))
+                            .foregroundStyle(DashboardStyle.secondary)
+                            .fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(terminals: terminals))
+                            .font(DashboardStyle.bold(17))
+                            .lineLimit(2)
+                        Text("\(stations.count) stations")
+                            .font(DashboardStyle.regular(13))
+                            .foregroundStyle(DashboardStyle.secondary)
+                    }
+                }
                 Spacer(minLength: 0)
                 NavigationLink(value: DashboardRoute.lineMap(selectedLine)) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

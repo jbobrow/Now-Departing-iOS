@@ -26,6 +26,9 @@ struct PagedTabView<Page: View>: View {
     @State private var leftCounts: [Int: Int] = [:]
     /// How far the bar reaches above the bottom safe area
     @State private var barInset: CGFloat = 0
+    /// The width of a screen-side strip that holds the status bar, as on iPhone Duo's
+    /// outer screen; the tabs move into it as a rail. Zero elsewhere.
+    @State private var railWidth: CGFloat = 0
 
     init(selection: Binding<Int>, tabs: [PagedTab], @ViewBuilder page: @escaping (PagedTab) -> Page) {
         _selection = selection
@@ -36,10 +39,36 @@ struct PagedTabView<Page: View>: View {
     }
 
     var body: some View {
+        ZStack {
+            // Reads the screen's safe area from a view that keeps to it
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    let insets = proxy.safeAreaInsets
+                    return insets.trailing >= 60 && insets.leading < 1 ? insets.trailing : 0
+                } action: { railWidth = $0 }
+            if railWidth > 0 {
+                // A strip down one side (iPhone Duo's outer screen) takes the tabs, which
+                // frees the bottom for more trains. The pages end where the strip starts,
+                // so nothing inside them also keeps clear of it.
+                HStack(spacing: 0) {
+                    pager
+                    PagedTabRail(tabs: tabs, progress: progress, onSelect: select)
+                        .frame(width: railWidth)
+                        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+                }
+                .ignoresSafeArea(.container, edges: .trailing)
+            } else {
+                pager
+            }
+        }
+    }
+
+    private var pager: some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(tabs) { tab in
                     page(tab)
+                        .ignoresSafeArea(.container, edges: railWidth > 0 ? .trailing : [])
                         .containerRelativeFrame(.horizontal)
                         .environment(\.pagedTabRootReporter, PagedTabRootReporter(page: tab.id) { visible in
                             if visible {
@@ -50,12 +79,12 @@ struct PagedTabView<Page: View>: View {
                         })
                         .environment(\.pagedTabReselectCount, reselectCounts[tab.id, default: 0])
                         .environment(\.pagedTabLeftCount, leftCounts[tab.id, default: 0])
-                        .environment(\.pagedTabBarInset, barInset)
+                        .environment(\.pagedTabBarInset, railWidth > 0 ? 0 : barInset)
                         .id(tab.id)
                 }
             }
             .scrollTargetLayout()
-            .background(PagerEdgeGate())
+            .background(PagerEdgeGate(keepsMarginsFromSideStrip: railWidth > 0))
             // scrollDisabled below flows down to every list inside; only the pager should stop
             .environment(\.isScrollEnabled, true)
         }
@@ -66,15 +95,12 @@ struct PagedTabView<Page: View>: View {
         .scrollDisabled(coveredPages.contains(selection))
         .trackingPageProgress($progress)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            PagedTabBar(tabs: tabs, progress: progress) { id in
-                if id == scrolledID {
-                    reselectCounts[id, default: 0] += 1
-                } else {
-                    withAnimation(.smooth(duration: 0.35)) { scrolledID = id }
-                }
+            if railWidth == 0 {
+                PagedTabBar(tabs: tabs, progress: progress, onSelect: select)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barInset = $0 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barInset = $0 }
         }
+
         .onChange(of: scrolledID) { _, id in
             guard let id else { return }
             selection = id
@@ -88,6 +114,63 @@ struct PagedTabView<Page: View>: View {
                 if selection != oldID { leftCounts[oldID, default: 0] += 1 }
             }
         }
+    }
+
+    /// A tap on a tab: the page it's already on goes back to its top
+    private func select(_ id: Int) {
+        if id == scrolledID {
+            reselectCounts[id, default: 0] += 1
+        } else {
+            withAnimation(.smooth(duration: 0.35)) { scrolledID = id }
+        }
+    }
+}
+
+// MARK: - Rail
+
+/// The tabs stacked down a side strip, under the status bar, within reach of a thumb.
+private struct PagedTabRail: View {
+    let tabs: [PagedTab]
+    let progress: CGFloat
+    let onSelect: (Int) -> Void
+
+    private var selectedID: Int {
+        tabs[min(max(Int(progress.rounded()), 0), tabs.count - 1)].id
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Spacer(minLength: 0)
+            ForEach(tabs) { tab in
+                let isOn = tab.id == selectedID
+                Button {
+                    onSelect(tab.id)
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.systemImage)
+                            .font(.system(size: 21, weight: .medium))
+                            .frame(height: 26)
+                        Text(tab.title)
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    .frame(width: 64, height: 60)
+                    .background(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(Color(uiColor: .systemGray5))
+                            .opacity(isOn ? 1 : 0)
+                    )
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? [.isSelected] : [])
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selectedID)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -235,17 +318,44 @@ private struct PagedTabBar: View {
 /// Keeps the pager from claiming drags that head past its first or last page, so they reach
 /// the rows instead: Nearby's swipe-right to favorite and Favorites' swipe-left to delete.
 private struct PagerEdgeGate: UIViewRepresentable {
+    /// With the tabs in a side strip, the pager reaches under it, and UIKit would pass
+    /// that strip on to every list as an extra margin; the pages end before it anyway.
+    var keepsMarginsFromSideStrip = false
+
     func makeUIView(context: Context) -> GateInstallerView {
         let view = GateInstallerView()
         view.isUserInteractionEnabled = false
         return view
     }
 
-    func updateUIView(_ uiView: GateInstallerView, context: Context) {}
+    func updateUIView(_ uiView: GateInstallerView, context: Context) {
+        uiView.ignoresSideSafeArea = keepsMarginsFromSideStrip
+    }
 
     final class GateInstallerView: UIView {
         private let gate = UIPanGestureRecognizer()
         private let gateDelegate = GateDelegate()
+        var ignoresSideSafeArea = false {
+            didSet { applySafeArea() }
+        }
+
+        /// The pager's own settings, put back when the strip goes (unfolding, say)
+        private var original: (margins: Bool, adjustment: UIScrollView.ContentInsetAdjustmentBehavior)?
+
+        private func applySafeArea() {
+            guard let pager = gateDelegate.pager else { return }
+            if ignoresSideSafeArea {
+                if original == nil {
+                    original = (pager.insetsLayoutMarginsFromSafeArea, pager.contentInsetAdjustmentBehavior)
+                }
+                pager.insetsLayoutMarginsFromSafeArea = false
+                pager.contentInsetAdjustmentBehavior = .never
+            } else if let original {
+                pager.insetsLayoutMarginsFromSafeArea = original.margins
+                pager.contentInsetAdjustmentBehavior = original.adjustment
+                self.original = nil
+            }
+        }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -261,6 +371,7 @@ private struct PagerEdgeGate: UIViewRepresentable {
             scrollView.addGestureRecognizer(gate)
             // The pager's pan waits on the gate's call about which way the drag is heading
             scrollView.panGestureRecognizer.require(toFail: gate)
+            applySafeArea()
         }
     }
 
