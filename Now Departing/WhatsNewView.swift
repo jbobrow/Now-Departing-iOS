@@ -19,6 +19,10 @@ struct WhatsNew: Identifiable {
         var onlyOnPad = false
         /// Only for iPhone, such as news of the iPad app
         var onlyOnPhone = false
+        /// Only for iPhone Duo itself
+        var onlyOnDuo = false
+        /// For every other iPhone, which gets the short version
+        var notOnDuo = false
 
         var id: String { title }
     }
@@ -36,17 +40,21 @@ struct WhatsNew: Identifiable {
     /// Every version with something to show, newest first. A version without
     /// an entry shows nothing.
     static let releases: [WhatsNew] = [
-        // All iPhone Duo, so iPad keeps showing 1.9's
+        // All iPhone Duo, so iPad keeps showing 1.9's. Other iPhones hear of it
+        // in one line.
         WhatsNew(version: "2.0", items: [
+            Item(icon: "rectangle.split.2x1", title: "Ready for iPhone Duo",
+                 detail: "On iPhone Duo, unfold for your favorites, the stations around you and a map of every line, all on one screen.",
+                 onlyOnPhone: true, notOnDuo: true),
             Item(icon: "rectangle.split.2x1", title: "Made for iPhone Duo",
                  detail: "Unfold for your favorites, the stations around you and a map of every line, all on one screen. Folded, the familiar pages are on the front.",
-                 onlyOnPhone: true),
+                 onlyOnDuo: true),
             Item(icon: "map", title: "Line maps",
                  detail: "Every branch and stop of a line on iPhone Duo's inside screen, with the next trains coming to your station. Pinch to zoom, or tap a stop for its trains.",
-                 onlyOnPhone: true),
+                 onlyOnDuo: true),
             Item(icon: "arrow.left.arrow.right", title: "Fold without losing your place",
                  detail: "A train, station or line you have open stays open when you fold or unfold.",
-                 onlyOnPhone: true),
+                 onlyOnDuo: true),
         ]),
         WhatsNew(version: "1.9", items: [
             Item(icon: "ipad.landscape", title: "Now on iPad",
@@ -94,10 +102,24 @@ struct WhatsNew: Identifiable {
     /// The newest entry with something for this device, for the About page.
     static var latest: WhatsNew? { releases.lazy.compactMap(\.forThisDevice).first }
 
+    /// Whether this is an iPhone Duo, folded or not: both its screens are far
+    /// squarer (about 1.4 to 1) than any other iPhone's (1.78 to 1 and up).
+    static var isDuo: Bool {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let size = scenes.first?.screen.bounds.size, size.width > 0, size.height > 0 else { return false }
+        return max(size.width, size.height) / min(size.width, size.height) < 1.6
+    }
+
     /// This entry with only the items for this device; nil if none are.
     var forThisDevice: WhatsNew? {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        let shown = items.filter { isPad ? !$0.onlyOnPhone : !$0.onlyOnPad }
+        let isDuo = Self.isDuo
+        let shown = items.filter { item in
+            if item.onlyOnDuo { return isDuo }
+            if item.notOnDuo && isDuo { return false }
+            return isPad ? !item.onlyOnPhone : !item.onlyOnPad
+        }
         return shown.isEmpty ? nil : WhatsNew(version: version, art: art, items: shown)
     }
 }
