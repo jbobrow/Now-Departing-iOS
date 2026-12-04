@@ -23,6 +23,9 @@ struct ContentView: View {
     /// Goes up when the tabs take over a screen from the dashboard, so they open on its page
     @State private var tabsStart = 0
     @State private var dashboardPath = NavigationPath()
+    /// What the dashboard was handed when it took over from the tabs, and the tab it
+    /// came from, so it goes back there if it's still what's open
+    @State private var handedToDashboard: (path: NavigationPath, tab: Int)?
     @AppStorage(Onboarding.completedKey) private var hasCompletedOnboarding = false
     @State private var showOnboarding = false
     /// The last version whose What's New was shown, or skipped because
@@ -153,11 +156,21 @@ struct ContentView: View {
             // Lines keeps its own stack of station lists, which the dashboard doesn't show
             let open = selectedTab == 0 ? nearbyPath : favoritesPath
             if !open.isEmpty { dashboardPath = open }
+            handedToDashboard = open.isEmpty ? nil : (open, selectedTab == 0 ? 0 : 2)
             nearbyPath = NavigationPath()
             favoritesPath = NavigationPath()
         } else if !dashboardPath.isEmpty {
-            favoritesPath = dashboardPath
-            selectedTab = 2
+            // Back on the tab it was opened from, when nothing else was opened since.
+            // iPhone Duo going Home folded makes this round trip on its own, in the
+            // background. Anything opened on the dashboard goes to Favorites.
+            if let handed = handedToDashboard, handed.path == dashboardPath, handed.tab == 0 {
+                nearbyPath = dashboardPath
+                selectedTab = 0
+            } else {
+                favoritesPath = dashboardPath
+                selectedTab = 2
+            }
+            handedToDashboard = nil
             dashboardPath = NavigationPath()
             // The tabs were built a moment ago, on their first page; start them on this one
             tabsStart += 1

@@ -75,6 +75,15 @@ struct PagedTabView<Page: View>: View {
                                     Button("Back", systemImage: "chevron.backward", action: back)
                                         .tint(.primary)
                                 }
+                                // The screen's own button, such as a service change, for
+                                // the same reason: left in its own bar it would stand in
+                                // a column inside the page and squeeze it
+                                if let extra = backs.frontExtra {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button(extra.title, systemImage: extra.systemImage, action: extra.action)
+                                            .tint(extra.tint)
+                                    }
+                                }
                             }
                             .toolbarBackground(.hidden, for: .navigationBar)
                             .modifier(ClearNavigationBackground())
@@ -506,6 +515,48 @@ final class PagedTabBacks: ObservableObject {
     func remove(_ id: UUID) {
         actions.removeAll { $0.id == id }
     }
+
+    /// A button a pushed screen wants beside Back, the one in front last
+    @Published private var extras: [(id: UUID, item: PagedTabStripItem)] = []
+
+    var frontExtra: PagedTabStripItem? { extras.last?.item }
+
+    func setExtra(_ id: UUID, _ item: PagedTabStripItem?) {
+        extras.removeAll { $0.id == id }
+        if let item { extras.append((id, item)) }
+    }
+}
+
+/// A screen's own button for the side strip.
+struct PagedTabStripItem {
+    let title: String
+    let systemImage: String
+    let tint: Color
+    let action: () -> Void
+}
+
+/// Puts a pushed screen's button in the side strip under Back (iPhone Duo folded).
+/// Does nothing where there's no strip: the screen keeps it in its own bar there.
+private struct PagedTabStripButton: ViewModifier {
+    let isShown: Bool
+    let title: String
+    let systemImage: String
+    let tint: Color
+    let action: () -> Void
+    @Environment(\.pagedTabBacks) private var backs
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: update)
+            .onChange(of: isShown) { update() }
+            .onChange(of: tint) { update() }
+            .onDisappear { backs?.setExtra(id, nil) }
+    }
+
+    private func update() {
+        backs?.setExtra(id, isShown ? PagedTabStripItem(title: title, systemImage: systemImage, tint: tint, action: action) : nil)
+    }
 }
 
 /// Nothing behind a stack that's there only for its bar
@@ -537,6 +588,14 @@ extension View {
     /// For a screen pushed on a page: Back in the side strip when the tabs are there.
     func pagedTabBackButton() -> some View {
         modifier(PagedTabBackButton())
+    }
+
+    /// For a screen pushed on a page: its own button under Back in the side strip,
+    /// when the tabs are there. The screen leaves it out of its own bar then
+    /// (see `pagedTabHasRail`).
+    func pagedTabStripButton(_ title: String, systemImage: String, tint: Color, isShown: Bool,
+                             action: @escaping () -> Void) -> some View {
+        modifier(PagedTabStripButton(isShown: isShown, title: title, systemImage: systemImage, tint: tint, action: action))
     }
 
     /// Marks the root of a page's NavigationStack. Paging pauses while the root is covered by a pushed view.

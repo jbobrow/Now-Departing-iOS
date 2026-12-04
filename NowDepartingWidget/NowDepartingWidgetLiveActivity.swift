@@ -42,6 +42,62 @@ private func countdown(
         + countdown(to: train.departureDate)
 }
 
+/// Tells its content whether the Dynamic Island is the narrow upright one, as on
+/// the outside of iPhone Duo: the camera at the top, then the leading view, then
+/// the trailing one underneath, each about as wide as the camera.
+private struct IslandWidth<Content: View>: View {
+    @ViewBuilder let content: (_ isNarrow: Bool) -> Content
+
+    var body: some View {
+        if #available(iOS 27.0, *) {
+            Reader(content: content)
+        } else {
+            content(false)
+        }
+    }
+
+    @available(iOS 27.0, *)
+    private struct Reader: View {
+        @Environment(\.isDynamicIslandLimitedInWidth) private var isNarrow
+        let content: (Bool) -> Content
+
+        var body: some View { content(isNarrow) }
+    }
+}
+
+/// The countdown for the narrow island, where "in 8 minutes" has no room: minutes
+/// and seconds, the shortest text the system keeps counting on its own.
+private func narrowCountdown(to date: Date) -> Text {
+    Text(timerInterval: Date.now...max(Date.now, date), countsDown: true, showsHours: false)
+}
+
+/// The expanded island's bottom line: where the train is going and, after the two
+/// trains shown above, the next `laterTrains` of them.
+private struct ExpandedBottomRow: View {
+    let context: ActivityViewContext<NowDepartingWidgetAttributes>
+    let laterTrains: Int
+
+    var body: some View {
+        HStack {
+            Text(context.attributes.destinationStation)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundColor(.white.opacity(0.7))
+                .lineLimit(1)
+            Spacer()
+            let times = context.state.nextTrains.dropFirst(2).prefix(laterTrains)
+                .map { countdown(to: $0, lineColor: context.attributes.lineBgColor, fontSize: 13) }
+            if let first = times.first {
+                times.dropFirst()
+                    .reduce(first) { $0 + Text(", ") + $1 }
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(.white.opacity(0.6))
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
 struct NowDepartingWidgetLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NowDepartingWidgetAttributes.self) { context in
@@ -134,49 +190,63 @@ struct NowDepartingWidgetLiveActivity: Widget {
                                 .font(.system(size: 28, weight: .bold))
                                 .foregroundColor(.white)
                                 .monospacedDigit()
+                                // One line, smaller if need be: "in 17 minutes" is wider
+                                // than the region at full size
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                                 .multilineTextAlignment(.trailing)
                             if context.state.nextTrains.count > 1 {
                                 countdown(to: context.state.nextTrains[1], lineColor: context.attributes.lineBgColor, fontSize: 12)
                                     .font(.system(size: 12, weight: .regular))
                                     .foregroundColor(.white.opacity(0.7))
+                                    .lineLimit(1)
                                     .multilineTextAlignment(.trailing)
                             }
                         }
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
-                        Text(context.attributes.destinationStation)
-                            .font(.system(size: 13, weight: .regular))
-                            .foregroundColor(.white.opacity(0.7))
-                            .lineLimit(1)
-                        Spacer()
-                        if context.state.nextTrains.count > 2 {
-                            let additionalTimes = Array(context.state.nextTrains.dropFirst(2).prefix(2))
-                                .map { countdown(to: $0, lineColor: context.attributes.lineBgColor, fontSize: 13) }
-                            additionalTimes.dropFirst()
-                                .reduce(additionalTimes[0]) { $0 + Text(", ") + $1 }
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundColor(.white.opacity(0.6))
-                                .monospacedDigit()
-                        }
+                    // The destination, with as many of the later trains as fit beside
+                    // it: both on most iPhones, none on the outside of iPhone Duo
+                    ViewThatFits(in: .horizontal) {
+                        ExpandedBottomRow(context: context, laterTrains: 2)
+                        ExpandedBottomRow(context: context, laterTrains: 1)
+                        ExpandedBottomRow(context: context, laterTrains: 0)
                     }
                     .padding(.horizontal, 4)
                 }
             } compactLeading: {
-                Text(context.attributes.lineLabel)
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(context.attributes.lineFgColor)
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(context.attributes.lineBgColor))
+                IslandWidth { isNarrow in
+                    // Narrow, the line gets the width to itself
+                    let size: CGFloat = isNarrow ? 26 : 18
+                    Text(context.attributes.lineLabel)
+                        .font(.system(size: isNarrow ? 18 : 14, weight: .bold))
+                        .foregroundColor(context.attributes.lineFgColor)
+                        .frame(width: size, height: size)
+                        .background(Circle().fill(context.attributes.lineBgColor))
+                }
             } compactTrailing: {
                 if let primaryTrain = context.state.nextTrains.first {
-                    countdown(to: primaryTrain, lineColor: context.attributes.lineBgColor, fontSize: 15)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    IslandWidth { isNarrow in
+                        if isNarrow {
+                            // Compressed digits: "18:05" has about 26 points to fit in
+                            narrowCountdown(to: primaryTrain.departureDate)
+                                .font(.system(size: 14, weight: .bold).width(.compressed))
+                                .foregroundColor(.white)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            countdown(to: primaryTrain, lineColor: context.attributes.lineBgColor, fontSize: 15)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(.white)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
                 }
             } minimal: {
                 Text(context.attributes.lineLabel)

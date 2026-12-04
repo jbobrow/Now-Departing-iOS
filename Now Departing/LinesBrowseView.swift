@@ -509,6 +509,8 @@ struct TimesView: View {
     @State private var countedForReview = false
 
     @Environment(\.dismiss) private var dismiss
+    /// Whether the tabs are in a side strip, which then also takes the service change button
+    @Environment(\.pagedTabHasRail) private var hasRail
 
     init(line: SubwayLine, station: Station, direction: String) {
         self.line = line
@@ -707,8 +709,14 @@ struct TimesView: View {
         .pagedTabBackButton()
         .toolbarBackground(Color.black, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        // In the side strip under Back where the tabs are there (iPhone Duo folded)
+        .pagedTabStripButton(
+            "Service Change", systemImage: "exclamationmark.triangle.fill",
+            tint: serviceAlertsManager.hasActiveAlerts(for: line.id) ? .yellow : .secondary,
+            isShown: serviceAlertsManager.hasAlerts(for: line.id)
+        ) { showingServiceAlerts = true }
         .toolbar {
-            if serviceAlertsManager.hasAlerts(for: line.id) {
+            if serviceAlertsManager.hasAlerts(for: line.id), !hasRail {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { showingServiceAlerts = true }) {
                         if serviceAlertsManager.hasActiveAlerts(for: line.id) {
@@ -735,15 +743,13 @@ struct TimesView: View {
             viewModel.startFetchingTimes(for: line, station: station, direction: direction)
             serviceAlertsManager.fetchAlerts()
             if #available(iOS 16.2, *), LiveActivityManager.isSupported() {
-                LiveActivityManager.shared.endActivity() // ensure only one activity at a time
-                startLiveActivity()
+                startLiveActivity() // ends any other first: one activity at a time
             }
         }
         .onChange(of: direction) { newDirection in
             viewModel.stopFetchingTimes()
             viewModel.startFetchingTimes(for: line, station: station, direction: newDirection)
             if #available(iOS 16.2, *), LiveActivityManager.isSupported() {
-                LiveActivityManager.shared.endActivity()
                 startLiveActivity()
             }
         }
@@ -753,7 +759,10 @@ struct TimesView: View {
         .onDisappear {
             ReviewPrompter.shared.cancelPendingRequest()
             viewModel.stopFetchingTimes()
-            if #available(iOS 16.2, *) {
+            // Only when someone closed the screen. It also "goes away" while the app
+            // is in the background and the system lays it out again (iPhone Duo does
+            // this going Home folded), which is just when the activity is wanted.
+            if #available(iOS 16.2, *), UIApplication.shared.applicationState == .active {
                 LiveActivityManager.shared.endActivity()
             }
         }

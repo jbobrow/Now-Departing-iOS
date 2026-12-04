@@ -33,7 +33,22 @@ class LiveActivityManager {
         destinationStation: String,
         nextTrains: [MTAArrival]
     ) {
-        // End any existing activity first
+        // Already running for this very train: keep it and bring its times up to date.
+        // A screen can come back without having left, as when iPhone Duo goes Home
+        // folded and the system lays the app out again in the background, where a
+        // new activity can't be started.
+        if let running = Activity<NowDepartingWidgetAttributes>.activities.first(where: {
+            $0.activityState == .active
+                && $0.attributes.lineId == lineId
+                && $0.attributes.stationName == stationDisplay
+                && $0.attributes.direction == direction
+        }) {
+            currentActivity = running
+            if !nextTrains.isEmpty { updateActivity(nextTrains: nextTrains) }
+            return
+        }
+
+        // End any other activity first
         endActivity()
 
         // Extract RGB components from SwiftUI Color
