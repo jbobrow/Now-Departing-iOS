@@ -29,6 +29,8 @@ struct PagedTabView<Page: View>: View {
     /// The width of a screen-side strip that holds the status bar, as on iPhone Duo's
     /// outer screen; the tabs move into it as a rail. Zero elsewhere.
     @State private var railWidth: CGFloat = 0
+    /// What Back does for the pushed screen in front, when the tabs are in the rail
+    @StateObject private var backs = PagedTabBacks()
 
     init(selection: Binding<Int>, tabs: [PagedTab], @ViewBuilder page: @escaping (PagedTab) -> Page) {
         _selection = selection
@@ -57,6 +59,33 @@ struct PagedTabView<Page: View>: View {
                         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
                 }
                 .ignoresSafeArea(.container, edges: .trailing)
+                .environment(\.pagedTabBacks, backs)
+
+                // A pushed screen's own Back has nowhere to show: the system puts a
+                // navigation bar's buttons in the strip, which the pages stop short
+                // of. So a stack of its own sits in the top of the strip, over the
+                // rail, only to carry Back for whichever screen is in front. The
+                // system draws it there as it does About's close, under the camera
+                // and the status items. The tabs below it stay in reach.
+                if let back = backs.front {
+                    NavigationStack {
+                        Color.clear
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button("Back", systemImage: "chevron.backward", action: back)
+                                        .tint(.primary)
+                                }
+                            }
+                            .toolbarBackground(.hidden, for: .navigationBar)
+                            .modifier(ClearNavigationBackground())
+                    }
+                    .frame(width: railWidth, height: PagedTabBacks.stripHeight)
+                    // The system sets the button a little right of the status items'
+                    // middle in a stack this narrow; this lines them up
+                    .padding(.trailing, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .ignoresSafeArea(.container, edges: [.top, .trailing])
+                }
             } else {
                 pager
             }
@@ -427,9 +456,60 @@ extension EnvironmentValues {
     @Entry var pagedTabBarInset: CGFloat = 0
     /// Whether the tabs are in a side rail, as on the outside of iPhone Duo
     @Entry var pagedTabHasRail = false
+    /// Where pushed screens leave their Back while the tabs are in a side rail
+    @Entry var pagedTabBacks: PagedTabBacks?
+}
+
+/// The Back actions of the screens pushed on the pages, the one in front last.
+final class PagedTabBacks: ObservableObject {
+    @Published private var actions: [(id: UUID, action: () -> Void)] = []
+
+    /// The top of the strip given over to Back: past the status items, short of the tabs
+    static let stripHeight: CGFloat = 300
+
+    var front: (() -> Void)? { actions.last?.action }
+
+    func add(_ id: UUID, _ action: @escaping () -> Void) {
+        actions.removeAll { $0.id == id }
+        actions.append((id, action))
+    }
+
+    func remove(_ id: UUID) {
+        actions.removeAll { $0.id == id }
+    }
+}
+
+/// Nothing behind a stack that's there only for its bar
+private struct ClearNavigationBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.containerBackground(.clear, for: .navigation)
+        } else {
+            content
+        }
+    }
+}
+
+/// Gives a pushed screen a Back button in the side strip (iPhone Duo folded),
+/// where its navigation bar's own can't show.
+private struct PagedTabBackButton: ViewModifier {
+    @Environment(\.pagedTabBacks) private var backs
+    @Environment(\.dismiss) private var dismiss
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { backs?.add(id) { dismiss() } }
+            .onDisappear { backs?.remove(id) }
+    }
 }
 
 extension View {
+    /// For a screen pushed on a page: Back in the side strip when the tabs are there.
+    func pagedTabBackButton() -> some View {
+        modifier(PagedTabBackButton())
+    }
+
     /// Marks the root of a page's NavigationStack. Paging pauses while the root is covered by a pushed view.
     func pagedTabRoot() -> some View {
         modifier(PagedTabRootModifier())

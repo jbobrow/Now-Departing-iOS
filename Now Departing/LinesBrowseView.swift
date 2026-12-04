@@ -303,6 +303,7 @@ struct StationSelectionView: View {
         }
         .navigationTitle("Select Station")
         .navigationBarTitleDisplayMode(.large)
+        .pagedTabBackButton()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
@@ -368,6 +369,7 @@ struct TerminalSelectionView: View {
         .clearsPagedTabBar()
         .navigationTitle("Select Direction")
         .navigationBarTitleDisplayMode(.large)
+        .pagedTabBackButton()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
@@ -702,6 +704,7 @@ struct TimesView: View {
             .clearsPagedTabBar()
         }
         .navigationBarTitleDisplayMode(.inline)
+        .pagedTabBackButton()
         .toolbarBackground(Color.black, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {

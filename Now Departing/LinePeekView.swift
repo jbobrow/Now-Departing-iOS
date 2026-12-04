@@ -156,6 +156,18 @@ private struct ClosestStationHeader: View {
 // MARK: - Peek View
 
 struct LinePeekView: View {
+    /// As wide as the part of the window the pages use, less a margin: the screen
+    /// itself is wider on the outside of iPhone Duo, where a strip holds the status
+    /// items, and a preview sized by it runs off the side
+    private static var previewWidth: CGFloat {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)
+        guard let window else { return UIScreen.main.bounds.width - 32 }
+        return window.bounds.width - window.safeAreaInsets.left - window.safeAreaInsets.right - 32
+    }
+
     let line: SubwayLine
 
     @EnvironmentObject var stationDataManager: StationDataManager
@@ -216,7 +228,7 @@ struct LinePeekView: View {
             }
         }
         .padding(20)
-        .frame(width: UIScreen.main.bounds.width - 32, alignment: .leading)
+        .frame(width: Self.previewWidth, alignment: .leading)
         .background(Color(UIColor.systemBackground))
         .onReceive(timer) { time in
             currentTime = time
