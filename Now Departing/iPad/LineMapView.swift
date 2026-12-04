@@ -20,6 +20,7 @@ struct LineMapView: View {
     @EnvironmentObject var serviceAlertsManager: ServiceAlertsManager
 
     @StateObject private var trips = LineTripsModel()
+    @ObservedObject private var walkTimes = WalkTimes.shared
     @State private var selectedKey: String?
     /// Stop of the branch end picked under "Show trains to"; nil for all
     @State private var branchEndKey: String?
@@ -58,6 +59,21 @@ struct LineMapView: View {
         return CLLocation(latitude: lat, longitude: lon).distance(from: location)
     }
 
+    /// By the closest station on the map: "Closest · 520 ft · 2 min walk", with
+    /// Maps' walking time once it answers and an estimate until then
+    private var hereCaption: String? {
+        guard let here, let lat = here.latitude, let lon = here.longitude, let meters = hereDistance else { return nil }
+        let seconds = walkTimes.seconds(to: CLLocationCoordinate2D(latitude: lat, longitude: lon))
+            ?? WalkTime.estimatedSeconds(meters)
+        let minutes = max(1, Int((seconds / 60).rounded()))
+        return "Closest · \(Self.distanceText(meters)) · \(minutes) min walk"
+    }
+
+    private var hereCoordinate: CLLocationCoordinate2D? {
+        guard let here, let lat = here.latitude, let lon = here.longitude else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
     private var selected: Station? {
         guard let selectedKey else { return nil }
         return runs.flatMap { $0 }.first { LineMapCanvas.key($0) == selectedKey }
@@ -86,19 +102,19 @@ struct LineMapView: View {
                 // The map runs under everything, edge to edge, so nothing clips it;
                 // at its whole-line size it keeps clear of the header and panel
                 if !showsStations {
-                    // Beside the panel in landscape; under it in portrait, where
-                    // the width is better spent on the line
+                    // The whole screen, centered: the panel holds nothing until a
+                    // stop is tapped, and floats over the map then. A narrow screen
+                    // (iPhone Duo folded) keeps the map under its band
                     let portrait = proxy.size.height > proxy.size.width
-                    let besidePanel = !isCompact && !portrait
+                    // Left of the zoom buttons, and as far in from the other side
+                    let side = 40 + Self.headerTrailing + Self.zoomButtonsSize.width + 12
                     map(clear: EdgeInsets(
-                        top: safe.top + (besidePanel ? 84 : (isCompact ? 330 : 380)) + (narrow ? Self.narrowTitleHeight : 0),
-                        leading: safe.leading + (besidePanel ? 40 + Self.panelWidth + 16 : 24),
-                        // Beside the panel the legend is out of the line's way; under
-                        // it, the line stops above the legend
-                        bottom: safe.bottom + 16 + (besidePanel || isCompact ? 0 : legendSize.height + 16),
-                        // Beside the panel the line can run the screen's full height,
-                        // so it keeps left of the zoom buttons
-                        trailing: safe.trailing + (besidePanel ? 40 + Self.headerTrailing + Self.zoomButtonsSize.width + 12 : 24)
+                        top: safe.top + (isCompact ? 330 : 96) + (narrow ? Self.narrowTitleHeight : 0),
+                        leading: safe.leading + (isCompact || portrait ? 24 : side),
+                        // The line stops above the legend, which would otherwise sit
+                        // on a line that ends bottom left, like the 6
+                        bottom: safe.bottom + 16 + (isCompact ? 0 : legendSize.height + 16),
+                        trailing: safe.trailing + (isCompact || portrait ? 24 : side)
                     ), safe: safe)
                     .ignoresSafeArea()
                 }
@@ -136,10 +152,11 @@ struct LineMapView: View {
                         // Bottom left where there's room; on a narrow screen (iPhone
                         // Duo folded) it stays in the panel, which scrolls
                         if !isCompact {
-                            legend
+                            // On the panel's own translucent backing, so the line and
+                            // its names read through but don't tangle with the text
+                            sidebar(legend.padding(.vertical, 12).padding(.horizontal, 14))
                                 .frame(maxWidth: Self.panelWidth, alignment: .leading)
                                 .onGeometryChange(for: CGSize.self) { $0.size } action: { legendSize = $0 }
-                                .padding(.leading, 6)
                                 .allowsHitTesting(false)
                         }
                     }
@@ -166,6 +183,11 @@ struct LineMapView: View {
             }
         }
         .onReceive(timer) { now = $0 }
+        .task(id: WalkTimes.requestID(to: hereCoordinate, from: locationManager.location)) {
+            if let hereCoordinate, let location = locationManager.location {
+                walkTimes.request(to: hereCoordinate, from: location)
+            }
+        }
         .sheet(isPresented: $showingAlerts) {
             ServiceAlertsSheet(alerts: serviceAlertsManager.alerts(for: line.id), line: line)
         }
@@ -310,13 +332,12 @@ struct LineMapView: View {
                 branchPicker
             }
 
-            // A tapped stop takes the closest station's place, until it's closed
+            // A tapped stop's trains, until it's closed. With none tapped the map
+            // shows every train, and the closest station says so by its name
             if let selected {
                 stationCard(selected, isHere: here.map(LineMapCanvas.key) == LineMapCanvas.key(selected)) {
                     selectedKey = nil
                 }
-            } else if let here {
-                stationCard(here, isHere: true)
             }
 
             if isCompact {
@@ -363,9 +384,9 @@ struct LineMapView: View {
             legendRow("Only some of the time, like late nights") {
                 Circle().strokeBorder(Color.white, lineWidth: 1.5).frame(width: 10, height: 10)
             }
-            legendRow(here == nil && selected == nil
+            legendRow(selected == nil
                       ? "Trains on the line now. Tap a stop for the next ones to reach it"
-                      : "The next trains each way to your closest station, or to a stop you tap") {
+                      : "The next trains each way to the stop you tapped") {
                 TrainPill(line: line, isExpress: false, text: nil, compact: true)
             }
         }
@@ -394,6 +415,8 @@ struct LineMapView: View {
                 line: line,
                 trips: shownTrips,
                 here: here,
+                hereCaption: hereCaption,
+                countsDownToHere: false,
                 selected: selected,
                 style: .full,
                 now: now,
@@ -418,7 +441,7 @@ struct LineMapView: View {
                     isCompact ? .zero : CGRect(
                         x: safe.leading + 40,
                         y: proxy.size.height - zoomBottom - legendSize.height,
-                        width: legendSize.width + 6,
+                        width: legendSize.width,
                         height: legendSize.height
                     ),
                 ]

@@ -27,6 +27,12 @@ struct LineMapCanvas: View {
     let trips: [TrainTrip]
     /// The station closest to the person, ringed and named
     let here: Station?
+    /// Under the closest station's name: how far it is, and the walk
+    var hereCaption: String? = nil
+    /// Whether, with no stop selected, the trains shown are the next ones to the
+    /// closest station with their times. If not, every train shows as a marker
+    /// until a stop is selected.
+    var countsDownToHere = true
     var selected: Station? = nil
     var style: Style = .card
     let now: Date
@@ -69,7 +75,7 @@ struct LineMapCanvas: View {
             )
             let hereKey = here.map(Self.key)
             let selectedKey = selected.map(Self.key)
-            let targetKey = selectedKey ?? hereKey
+            let targetKey = selectedKey ?? (countsDownToHere ? hereKey : nil)
             let onLine = placedTrains(points: points, targetKey: targetKey)
             // With a stop to count down to, a few trains and their times, kept from
             // piling up. With none, every train where it is, as a bare marker
@@ -181,12 +187,16 @@ struct LineMapCanvas: View {
             let isHere = key == hereKey
             let mustShow = isHere || ends.contains(key)
 
-            let text = context.resolve(
-                Text(station.display)
-                    .font(isHere ? DashboardStyle.bold(fontSize + 1) : DashboardStyle.regular(fontSize))
-                    .foregroundColor(isHere ? .white : DashboardStyle.secondary)
-            )
-            let textSize = text.measure(in: CGSize(width: 260, height: 40))
+            var name = Text(station.display)
+                .font(isHere ? DashboardStyle.bold(fontSize + 1) : DashboardStyle.regular(fontSize))
+                .foregroundColor(isHere ? .white : DashboardStyle.secondary)
+            if isHere, let hereCaption {
+                name = name + Text("\n" + hereCaption)
+                    .font(DashboardStyle.regular(fontSize))
+                    .foregroundColor(DashboardStyle.secondary)
+            }
+            let text = context.resolve(name)
+            let textSize = text.measure(in: CGSize(width: 260, height: 60))
             let normal = normalAtStop(key, points: points)
             let dotRadius: CGFloat = isHere ? (style == .card ? 8 : 11) : style.dotRadius
 
