@@ -7,7 +7,7 @@
 
 import Foundation
 import Combine
-import ClockKit
+import WidgetKit
 
 class TimesViewModel: ObservableObject {
     // Updated to store time in seconds for more precision
@@ -30,18 +30,10 @@ class TimesViewModel: ObservableObject {
     private var arrivalTimes: [MTAArrival] = []
     private var isActivelyViewed = true
 
-    private var currentStation: String?
-    private var currentLine: String?
-    private var currentDirection: String?
-
     func startFetchingTimes(for line: SubwayLine, station: Station, direction: String) {
         print("DEBUG: Start Fetching Times")
 
         apiTimer?.invalidate()
-
-        currentStation = station.name
-        currentLine = line.id
-        currentDirection = direction
 
         // Show the last times seen here until the fetch lands, or for as long as
         // there's no service to fetch with.
@@ -94,17 +86,6 @@ class TimesViewModel: ObservableObject {
         }.sorted { $0.minutes * 60 + $0.seconds < $1.minutes * 60 + $1.seconds }
 
         arrivalTimes = arrivalTimes.filter { $0.time > now }
-
-        if let station = currentStation, let line = currentLine, let direction = currentDirection {
-            let defaults = UserDefaults.standard
-            defaults.set(station, forKey: "lastViewedStation")
-            defaults.set(line, forKey: "lastViewedLine")
-            defaults.set(direction, forKey: "lastViewedDirection")
-            defaults.set(nextTrains.map { $0.minutes }, forKey: "nextTrains_\(station)_\(line)_\(direction)")
-
-            let server = CLKComplicationServer.sharedInstance()
-            server.activeComplications?.forEach { server.reloadTimeline(for: $0) }
-        }
     }
 
     // MARK: - Fetch via MTA GTFS-RT Feed
@@ -133,6 +114,8 @@ class TimesViewModel: ObservableObject {
                     self.arrivalTimes = arrivals
                     self.errorMessage = ""
                     self.updateDisplayTimes()
+                    // The complications pick up the times just saved
+                    WidgetCenter.shared.reloadAllTimelines()
                 }
                 self.loading = false
 

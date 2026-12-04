@@ -5,8 +5,9 @@
 //  Keeps the last arrivals fetched for each stop so times stay on screen without
 //  service, e.g. on a platform underground. Arrivals are absolute times, so a
 //  snapshot keeps counting down correctly; a snapshot only expires once every
-//  train in it has left. On iPhone the store lives in the App Group, so the app
-//  and widget fall back to whatever either of them saw last.
+//  train in it has left. The store lives in the App Group, so the app and its
+//  widget (or, on the watch, its complications) fall back to whatever either of
+//  them saw last.
 //
 
 import Foundation
@@ -26,11 +27,7 @@ enum ArrivalSnapshotStore {
     private static let nearbyKey = "nearbyArrivalSnapshot"
 
     private static var defaults: UserDefaults {
-        #if os(watchOS)
-        return .standard
-        #else
-        return UserDefaults(suiteName: "group.com.move38.Now-Departing") ?? .standard
-        #endif
+        UserDefaults(suiteName: "group.com.move38.Now-Departing") ?? .standard
     }
 
     // MARK: - By station

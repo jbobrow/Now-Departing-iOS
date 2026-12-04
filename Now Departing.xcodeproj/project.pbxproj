@@ -11,6 +11,7 @@
 		2B22E4202F13641A00000D5A /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2B22E41F2F13641A00000D5A /* SwiftUI.framework */; };
 		2B22E42F2F13641B00000D5A /* NowDepartingWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2B22E41B2F13641A00000D5A /* NowDepartingWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2B687C2D2DF67DBF007741D8 /* Now Departing Watch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 2B687C232DF67DBE007741D8 /* Now Departing Watch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2BCC000F2F60000000C0FFEE /* NowDepartingWatchWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2BCC00022F60000000C0FFEE /* NowDepartingWatchWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -27,6 +28,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 2B687C222DF67DBE007741D8;
 			remoteInfo = "Now Departing Watch Watch App";
+		};
+		2BCC000C2F60000000C0FFEE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2B687C092DF67CD0007741D8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2BCC00012F60000000C0FFEE;
+			remoteInfo = NowDepartingWatchWidgetExtension;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -53,6 +61,17 @@
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		2BCC000E2F60000000C0FFEE /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				2BCC000F2F60000000C0FFEE /* NowDepartingWatchWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -62,6 +81,8 @@
 		2B22E4432F1365D600000D5A /* NowDepartingWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NowDepartingWidgetExtension.entitlements; sourceTree = "<group>"; };
 		2B687C112DF67CD0007741D8 /* Now Departing.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Now Departing.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		2B687C232DF67DBE007741D8 /* Now Departing Watch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Now Departing Watch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		2BCC00022F60000000C0FFEE /* NowDepartingWatchWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NowDepartingWatchWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		2BCC00102F60000000C0FFEE /* NowDepartingWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NowDepartingWatch.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -106,6 +127,28 @@
 			);
 			target = 2B687C102DF67CD0007741D8 /* Now Departing */;
 		};
+		2BCC00072F60000000C0FFEE /* Exceptions for "NowDepartingWatchWidget" folder in "NowDepartingWatchWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 2BCC00012F60000000C0FFEE /* NowDepartingWatchWidgetExtension */;
+		};
+		2BCC00082F60000000C0FFEE /* Exceptions for "Shared" folder in "NowDepartingWatchWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				DirectionHelper.swift,
+				LiveActivityAttributes.swift,
+				LocationBasedDirectionHelper.swift,
+				NearbyTrainsManager.swift,
+				ServiceAlertBadge.swift,
+				SettingsManager.swift,
+				StationDataManager.swift,
+				TimesViewModel.swift,
+				stations.json,
+			);
+			target = 2BCC00012F60000000C0FFEE /* NowDepartingWatchWidgetExtension */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -136,8 +179,17 @@
 				2B687C5E2DF6828C007741D8 /* Exceptions for "Shared" folder in "Now Departing" target */,
 				2B0A326D2F14A09B00EC4EC4 /* Exceptions for "Shared" folder in "Now Departing Watch Watch App" target */,
 				2B22E43E2F13654100000D5A /* Exceptions for "Shared" folder in "NowDepartingWidgetExtension" target */,
+				2BCC00082F60000000C0FFEE /* Exceptions for "Shared" folder in "NowDepartingWatchWidgetExtension" target */,
 			);
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		2BCC00062F60000000C0FFEE /* NowDepartingWatchWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				2BCC00072F60000000C0FFEE /* Exceptions for "NowDepartingWatchWidget" folder in "NowDepartingWatchWidgetExtension" target */,
+			);
+			path = NowDepartingWatchWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -166,6 +218,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		2BCC00042F60000000C0FFEE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -182,9 +241,11 @@
 			isa = PBXGroup;
 			children = (
 				2B22E4432F1365D600000D5A /* NowDepartingWidgetExtension.entitlements */,
+				2BCC00102F60000000C0FFEE /* NowDepartingWatch.entitlements */,
 				2B687C132DF67CD0007741D8 /* Now Departing */,
 				2B687C242DF67DBE007741D8 /* Now Departing Watch Watch app */,
 				2B22E4212F13641A00000D5A /* NowDepartingWidget */,
+				2BCC00062F60000000C0FFEE /* NowDepartingWatchWidget */,
 				2B22E41C2F13641A00000D5A /* Frameworks */,
 				2B687C122DF67CD0007741D8 /* Products */,
 				2B687C532DF68035007741D8 /* Shared */,
@@ -197,6 +258,7 @@
 				2B687C112DF67CD0007741D8 /* Now Departing.app */,
 				2B687C232DF67DBE007741D8 /* Now Departing Watch Watch App.app */,
 				2B22E41B2F13641A00000D5A /* NowDepartingWidgetExtension.appex */,
+				2BCC00022F60000000C0FFEE /* NowDepartingWatchWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -261,10 +323,12 @@
 				2B687C1F2DF67DBE007741D8 /* Sources */,
 				2B687C202DF67DBE007741D8 /* Frameworks */,
 				2B687C212DF67DBE007741D8 /* Resources */,
+				2BCC000E2F60000000C0FFEE /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				2BCC000D2F60000000C0FFEE /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				2B687C242DF67DBE007741D8 /* Now Departing Watch Watch app */,
@@ -276,6 +340,29 @@
 			productName = "Now Departing Watch Watch App";
 			productReference = 2B687C232DF67DBE007741D8 /* Now Departing Watch Watch App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		2BCC00012F60000000C0FFEE /* NowDepartingWatchWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2BCC00092F60000000C0FFEE /* Build configuration list for PBXNativeTarget "NowDepartingWatchWidgetExtension" */;
+			buildPhases = (
+				2BCC00032F60000000C0FFEE /* Sources */,
+				2BCC00042F60000000C0FFEE /* Frameworks */,
+				2BCC00052F60000000C0FFEE /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				2BCC00062F60000000C0FFEE /* NowDepartingWatchWidget */,
+				2B687C532DF68035007741D8 /* Shared */,
+			);
+			name = NowDepartingWatchWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = NowDepartingWatchWidgetExtension;
+			productReference = 2BCC00022F60000000C0FFEE /* NowDepartingWatchWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -289,6 +376,9 @@
 				TargetAttributes = {
 					2B22E41A2F13641A00000D5A = {
 						CreatedOnToolsVersion = 26.2;
+					};
+					2BCC00012F60000000C0FFEE = {
+						CreatedOnToolsVersion = 27.2;
 					};
 					2B687C102DF67CD0007741D8 = {
 						CreatedOnToolsVersion = 16.4;
@@ -315,6 +405,7 @@
 				2B687C102DF67CD0007741D8 /* Now Departing */,
 				2B687C222DF67DBE007741D8 /* Now Departing Watch Watch App */,
 				2B22E41A2F13641A00000D5A /* NowDepartingWidgetExtension */,
+				2BCC00012F60000000C0FFEE /* NowDepartingWatchWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -335,6 +426,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		2B687C212DF67DBE007741D8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2BCC00052F60000000C0FFEE /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -365,6 +463,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		2BCC00032F60000000C0FFEE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -377,6 +482,11 @@
 			isa = PBXTargetDependency;
 			target = 2B687C222DF67DBE007741D8 /* Now Departing Watch Watch App */;
 			targetProxy = 2B687C2B2DF67DBF007741D8 /* PBXContainerItemProxy */;
+		};
+		2BCC000D2F60000000C0FFEE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2BCC00012F60000000C0FFEE /* NowDepartingWatchWidgetExtension */;
+			targetProxy = 2BCC000C2F60000000C0FFEE /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -641,6 +751,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = NowDepartingWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 211;
 				DEVELOPMENT_TEAM = 63KWA2RPU8;
@@ -675,6 +786,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = NowDepartingWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 211;
 				DEVELOPMENT_TEAM = 63KWA2RPU8;
@@ -694,6 +806,62 @@
 				);
 				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.move38.Now-Departing.watchkitapp";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.6;
+			};
+			name = Release;
+		};
+		2BCC000A2F60000000C0FFEE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NowDepartingWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 211;
+				DEVELOPMENT_TEAM = 63KWA2RPU8;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NowDepartingWatchWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Now Departing";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.move38.Now-Departing.watchkitapp.complications";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.6;
+			};
+			name = Debug;
+		};
+		2BCC000B2F60000000C0FFEE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NowDepartingWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 211;
+				DEVELOPMENT_TEAM = 63KWA2RPU8;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = NowDepartingWatchWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Now Departing";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.move38.Now-Departing.watchkitapp.complications";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -739,6 +907,15 @@
 			buildConfigurations = (
 				2B687C2F2DF67DBF007741D8 /* Debug */,
 				2B687C302DF67DBF007741D8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2BCC00092F60000000C0FFEE /* Build configuration list for PBXNativeTarget "NowDepartingWatchWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2BCC000A2F60000000C0FFEE /* Debug */,
+				2BCC000B2F60000000C0FFEE /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

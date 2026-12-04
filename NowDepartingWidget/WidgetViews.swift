@@ -39,23 +39,6 @@ struct NowDepartingWidgetEntryView: View {
     }
 }
 
-extension FavoriteItem {
-    /// Opens this favorite's times on the app's Favorites page.
-    var widgetURL: URL? {
-        var components = URLComponents()
-        components.scheme = "nowdeparting"
-        components.host = "train"
-        components.queryItems = [
-            URLQueryItem(name: "lineId", value: lineId),
-            URLQueryItem(name: "stationName", value: stationName),
-            URLQueryItem(name: "stationDisplay", value: stationDisplay),
-            URLQueryItem(name: "direction", value: direction),
-            URLQueryItem(name: "stationGtfsStopId", value: stationGtfsStopId)
-        ]
-        return components.url
-    }
-}
-
 // MARK: - Small Widget View
 
 struct SmallWidgetView: View {

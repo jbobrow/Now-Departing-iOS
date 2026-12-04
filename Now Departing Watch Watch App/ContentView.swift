@@ -174,6 +174,24 @@ struct ContentView: View {
         .environmentObject(navigationState)
         .environmentObject(favoritesManager)
         .environmentObject(serviceAlertsManager)
+        // A complication's tap: its train's times, over Favorites so Back lands there
+        .onOpenURL { url in
+            let links = DeepLinkManager()
+            links.handleURL(url)
+            guard let link = links.activeLink else { return }
+            let station = stationDataManager.findStation(lineId: link.lineId, name: link.stationName, gtfsStopId: link.stationGtfsStopId)
+                ?? Station(display: link.stationDisplay, name: link.stationName, gtfsStopId: link.stationGtfsStopId)
+            showSettings = false
+            selectedTab = 2
+            navigationState.reset()
+            navigationState.line = SubwayLineFactory.line(for: link.lineId)
+            navigationState.station = station
+            navigationState.terminal = station
+            navigationState.direction = link.direction
+            DispatchQueue.main.async {
+                navigationState.path.append("times")
+            }
+        }
         .onChange(of: selectedTab) { oldTab, newTab in
             if newTab == 0 { // Nearby tab
                 // User swiped to location tab - request fresh location and start updates
@@ -806,6 +824,8 @@ struct TimesView: View {
             }
         }
         .onAppear {
+            // Saved here, not by the view model: the favorites list runs one for every row
+            LastViewedTrain.save(lineId: line.id, station: station, direction: direction)
             viewModel.startFetchingTimes(for: line, station: station, direction: direction)
             serviceAlertsManager.fetchAlerts()
         }

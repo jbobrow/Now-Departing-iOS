@@ -33,6 +33,48 @@ struct FavoriteItem: Codable, Identifiable, Equatable {
     }
 }
 
+extension FavoriteItem {
+    /// Opens this favorite's times in the app: on the Favorites page on iPhone,
+    /// straight to the train on the watch.
+    var widgetURL: URL? {
+        var components = URLComponents()
+        components.scheme = "nowdeparting"
+        components.host = "train"
+        components.queryItems = [
+            URLQueryItem(name: "lineId", value: lineId),
+            URLQueryItem(name: "stationName", value: stationName),
+            URLQueryItem(name: "stationDisplay", value: stationDisplay),
+            URLQueryItem(name: "direction", value: direction),
+            URLQueryItem(name: "stationGtfsStopId", value: stationGtfsStopId)
+        ]
+        return components.url
+    }
+}
+
+/// The train last opened on the watch. Its complications follow this one unless
+/// a favorite is picked for them.
+enum LastViewedTrain {
+    private static let key = "lastViewedTrain"
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: "group.com.move38.Now-Departing") ?? .standard
+    }
+
+    static func save(lineId: String, station: Station, direction: String) {
+        let current = load()
+        guard current?.lineId != lineId || current?.stationName != station.name || current?.direction != direction else { return }
+        let train = FavoriteItem(lineId: lineId, stationName: station.name, stationDisplay: station.display,
+                                 direction: direction, stationGtfsStopId: station.gtfsStopId)
+        if let data = try? JSONEncoder().encode(train) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    static func load() -> FavoriteItem? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(FavoriteItem.self, from: data)
+    }
+}
+
 // Manages favorite stations storage and operations
 class FavoritesManager: ObservableObject {
     @Published private(set) var favorites: [FavoriteItem] = []

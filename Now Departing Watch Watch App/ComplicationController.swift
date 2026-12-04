@@ -7,120 +7,33 @@
 
 import ClockKit
 
-class ComplicationController: NSObject, CLKComplicationDataSource {
-    // Storage keys
-    private let lastStationKey = "lastViewedStation"
-    private let lastLineKey = "lastViewedLine"
-    private let lastDirectionKey = "lastViewedDirection"
-    
-    private func getNextTrainInfo() -> String {
-        let defaults = UserDefaults.standard
-        guard let stationName = defaults.string(forKey: lastStationKey),
-              let lineId = defaults.string(forKey: lastLineKey),
-              let direction = defaults.string(forKey: lastDirectionKey) else {
-            return "--"
-        }
-        
-        // For complications, we'll stick with minutes-only format to keep it simple
-        if let nextTrainTime = defaults.array(forKey: "nextTrains_\(stationName)_\(lineId)_\(direction)") as? [Int],
-           let nextTrain = nextTrainTime.first {
-            return nextTrain == 0 ? "Now" : "\(nextTrain)m"
-        }
-        
-        return "--"
-    }
-    
-    private func createTemplate(for complication: CLKComplication) -> CLKComplicationTemplate? {
-        let nextTrain = getNextTrainInfo()
-        
-        switch complication.family {
-        case .modularSmall:
-            guard let image = UIImage(systemName: "tram.fill")?.withTintColor(.white, renderingMode: .alwaysTemplate) else { return nil }
-            let imageProvider = CLKImageProvider(onePieceImage: image)
-            let textProvider = CLKSimpleTextProvider(text: nextTrain)
-            return CLKComplicationTemplateModularSmallStackImage(line1ImageProvider: imageProvider,
-                                                               line2TextProvider: textProvider)
-            
-        case .graphicCircular:
-            if #available(watchOSApplicationExtension 7.0, *) {
-                guard let image = UIImage(systemName: "tram.fill")?.withTintColor(.white, renderingMode: .alwaysTemplate) else { return nil }
-                let imageProvider = CLKFullColorImageProvider(fullColorImage: image)
-                let textProvider = CLKSimpleTextProvider(text: nextTrain)
-                return CLKComplicationTemplateGraphicCircularStackImage(line1ImageProvider: imageProvider,
-                                                                      line2TextProvider: textProvider)
-            }
-            return nil
-            
-        case .graphicCorner:
-            if #available(watchOSApplicationExtension 7.0, *) {
-                let innerTextProvider = CLKSimpleTextProvider(text: "Next")
-                let outerTextProvider = CLKSimpleTextProvider(text: nextTrain)
-                return CLKComplicationTemplateGraphicCornerStackText(innerTextProvider: innerTextProvider,
-                                                                   outerTextProvider: outerTextProvider)
-            }
-            return nil
-            
-        case .graphicBezel:
-            if #available(watchOSApplicationExtension 7.0, *) {
-                guard let image = UIImage(systemName: "tram.fill")?.withTintColor(.white, renderingMode: .alwaysTemplate) else { return nil }
-                let imageProvider = CLKFullColorImageProvider(fullColorImage: image)
-                let circularTextProvider = CLKSimpleTextProvider(text: nextTrain)
-                
-                let circularTemplate = CLKComplicationTemplateGraphicCircularStackImage(
-                    line1ImageProvider: imageProvider,
-                    line2TextProvider: circularTextProvider
-                )
-                
-                let textProvider = CLKSimpleTextProvider(text: "Next train")
-                return CLKComplicationTemplateGraphicBezelCircularText(circularTemplate: circularTemplate,
-                                                                     textProvider: textProvider)
-            }
-            return nil
-            
-        default:
-            return nil
-        }
-    }
-    
-    func getCurrentTimelineEntry(for complication: CLKComplication,
-                               withHandler handler: @escaping (CLKComplicationTimelineEntry?) -> Void) {
-        guard let template = createTemplate(for: complication) else {
-            handler(nil)
-            return
-        }
-        
-        let entry = CLKComplicationTimelineEntry(
-            date: Date(),
-            complicationTemplate: template
+/// The complications are WidgetKit's now (NowDepartingWatchWidget). All that's left
+/// here is telling the watch which widget replaces a ClockKit complication someone
+/// already has on a face, so it carries over instead of going blank.
+class ComplicationController: NSObject, CLKComplicationDataSource, CLKComplicationWidgetMigrator {
+    var widgetMigrator: CLKComplicationWidgetMigrator { self }
+
+    func widgetConfiguration(from complicationDescriptor: CLKComplicationDescriptor) async -> CLKComplicationWidgetMigrationConfiguration? {
+        // The widget's own default follows the train last opened, as these did
+        CLKComplicationStaticWidgetMigrationConfiguration(
+            kind: "NowDepartingComplication",
+            extensionBundleIdentifier: "com.move38.Now-Departing.watchkitapp.complications"
         )
-        
-        handler(entry)
     }
-    
+
+    func getCurrentTimelineEntry(for complication: CLKComplication,
+                                 withHandler handler: @escaping (CLKComplicationTimelineEntry?) -> Void) {
+        handler(nil)
+    }
+
+    // The same identifier and families as before, so the watch can match what's on a face
     func getComplicationDescriptors(handler: @escaping ([CLKComplicationDescriptor]) -> Void) {
-        let descriptors = [
+        handler([
             CLKComplicationDescriptor(
                 identifier: "com.yourdomain.nowdeparting.basic",
                 displayName: "Now Departing",
-                supportedFamilies: [
-                    .modularSmall,
-                    .graphicCircular,
-                    .graphicCorner,
-                    .graphicBezel
-                ]
+                supportedFamilies: [.modularSmall, .graphicCircular, .graphicCorner, .graphicBezel]
             )
-        ]
-        
-        handler(descriptors)
-    }
-    
-    func getTimelineEndDate(for complication: CLKComplication,
-                           withHandler handler: @escaping (Date?) -> Void) {
-        handler(nil)
-    }
-    
-    func getPrivacyBehavior(for complication: CLKComplication,
-                           withHandler handler: @escaping (CLKComplicationPrivacyBehavior) -> Void) {
-        handler(.showOnLockScreen)
+        ])
     }
 }
