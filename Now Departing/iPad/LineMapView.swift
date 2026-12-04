@@ -51,6 +51,8 @@ struct LineMapView: View {
     @State private var legendSize: CGSize = .zero
     /// How tall the panel is on its backing, for the map to start under it upright
     @State private var panelHeight: CGFloat = 0
+    /// How tall the service change and branch picker are, without a tapped stop's card
+    @State private var standingHeight: CGFloat = 0
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var stations: [Station] { stationDataManager.stations(for: line.id) ?? [] }
@@ -128,14 +130,28 @@ struct LineMapView: View {
                     let side = 40 + Self.headerTrailing + Self.zoomButtonsSize.width + 12
                     let besidePanel = hasStandingPanel && !portrait && !isCompact
                     let underPanel = hasStandingPanel && portrait && !isCompact
-                    map(clear: EdgeInsets(
-                        top: safe.top + (isCompact ? 330 : 96) + (underPanel ? panelHeight + 16 : 0)
-                            + (narrow ? Self.narrowTitleHeight : 0),
-                        leading: safe.leading + (besidePanel ? 40 + Self.panelWidth + 16 : (isCompact || portrait ? 24 : side)),
+                    // The whole screen, as when the panel is empty
+                    let whole = EdgeInsets(
+                        top: safe.top + (isCompact ? 330 : 96) + (narrow ? Self.narrowTitleHeight : 0),
+                        leading: safe.leading + (isCompact || portrait ? 24 : side),
                         // Down to the bottom of the zoom buttons, which it's left of
                         bottom: isCompact ? safe.bottom + 16 : max(safe.bottom + 24 - LineMapCanvas.Style.full.inset, 0),
                         trailing: safe.trailing + (isCompact || portrait ? 24 : side)
-                    ), safe: safe, panelEdge: besidePanel ? safe.leading + 40 + Self.panelWidth + 8 : 0)
+                    )
+                    // Clear of the panel, for a line that would run under it
+                    var aside: EdgeInsets {
+                        var insets = whole
+                        if underPanel { insets.top += panelHeight + 16 }
+                        if besidePanel { insets.leading = safe.leading + 40 + Self.panelWidth + 16 }
+                        return insets
+                    }
+                    map(clear: whole,
+                        aside: besidePanel || underPanel ? aside : nil,
+                        // What's in the panel before a stop is tapped, where it sits on the map
+                        standing: CGRect(x: safe.leading + 40, y: whole.top - 8,
+                                         width: Self.panelWidth, height: standingHeight + 32),
+                        safe: safe,
+                        panelEdge: besidePanel ? safe.leading + 40 + Self.panelWidth + 8 : 0)
                     .ignoresSafeArea()
                 }
 
@@ -386,6 +402,7 @@ struct LineMapView: View {
         VStack(alignment: .leading, spacing: 20) {
             if hasStandingPanel {
                 standingPanel
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { standingHeight = $0 }
             }
 
             // A tapped stop's trains, until it's closed. With none tapped the map
@@ -485,8 +502,17 @@ struct LineMapView: View {
 
     /// `panelEdge` is where the panel ends when the map is beside it: names and
     /// pills keep to the right of that, as they keep inside the screen's edges.
-    private func map(clear: EdgeInsets, safe: EdgeInsets, panelEdge: CGFloat = 0) -> some View {
+    /// `clear` is the room the line has with the whole screen to itself. It keeps
+    /// that unless it would run under what stands in the panel (`standing`), when
+    /// it takes `aside` instead. A tapped stop's card takes the panel too, so the
+    /// map moves aside for it, but only once a stop is tapped.
+    private func map(clear whole: EdgeInsets, aside: EdgeInsets?, standing: CGRect, safe: EdgeInsets,
+                     panelEdge asidePanelEdge: CGFloat = 0) -> some View {
         GeometryReader { proxy in
+            // Once a stop is tapped its card fills the panel, and the map moves over
+            let movesAside = aside != nil && (selected != nil || lineCrosses(standing, clear: whole, in: proxy.size))
+            let room = movesAside ? aside ?? whole : whole
+            let panelEdge = movesAside ? asidePanelEdge : 0
             // In line with the header's switch above
             let zoomTrailing = safe.trailing + (isCompact ? 20 : 40) + Self.headerTrailing
             let zoomBottom = safe.bottom + (isCompact ? 20 : 24)
@@ -496,7 +522,7 @@ struct LineMapView: View {
                 width: legendSize.width,
                 height: legendSize.height
             )
-            let clear = aboveLegend(clear, legend: legendRect, safe: safe, in: proxy.size)
+            let clear = aboveLegend(room, legend: legendRect, safe: safe, in: proxy.size)
             LineMapCanvas(
                 runs: runs,
                 line: line,
@@ -528,6 +554,8 @@ struct LineMapView: View {
                     ),
                     // The legend, bottom left, where it's there
                     legendRect,
+                    // The service change or branches, when the map runs beside them
+                    aside != nil && !movesAside ? standing : .zero,
                 ]
             )
             .simultaneousGesture(magnify(in: proxy.size))
@@ -550,10 +578,19 @@ struct LineMapView: View {
     /// with the line stopping above the legend when it would run under it, like
     /// the 6, which ends bottom left.
     private func aboveLegend(_ clear: EdgeInsets, legend: CGRect, safe: EdgeInsets, in size: CGSize) -> EdgeInsets {
-        guard !legend.isEmpty else { return clear }
+        guard lineCrosses(legend, clear: clear, in: size) else { return clear }
+        var raised = clear
+        raised.bottom = safe.bottom + 16 + legend.height + 16
+        return raised
+    }
+
+    /// Whether the line, drawn in the room `clear` leaves, passes under `rect` or
+    /// close by it
+    private func lineCrosses(_ rect: CGRect, clear: EdgeInsets, in size: CGSize) -> Bool {
+        guard !rect.isEmpty else { return false }
         let points = LineMapCanvas.place(runs.flatMap { $0 }, in: size, inset: LineMapCanvas.Style.full.inset, clear: clear)
-        let keepOff = legend.insetBy(dx: -16, dy: -16)
-        let crosses = runs.contains { run in
+        let keepOff = rect.insetBy(dx: -16, dy: -16)
+        return runs.contains { run in
             zip(run, run.dropFirst()).contains { a, b in
                 guard let from = points[LineMapCanvas.key(a)], let to = points[LineMapCanvas.key(b)] else { return false }
                 return (0...4).contains { step in
@@ -562,10 +599,6 @@ struct LineMapView: View {
                 }
             }
         }
-        guard crosses else { return clear }
-        var raised = clear
-        raised.bottom = safe.bottom + 16 + legend.height + 16
-        return raised
     }
 
     // MARK: - Zoom

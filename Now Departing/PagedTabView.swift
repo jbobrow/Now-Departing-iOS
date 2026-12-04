@@ -124,6 +124,11 @@ struct PagedTabView<Page: View>: View {
         // While a page has something pushed, leave horizontal drags to the back swipe
         .scrollDisabled(coveredPages.contains(selection))
         .trackingPageProgress($progress)
+        // Rebuilt (the strip coming or going, or back from the dashboard), the pager
+        // returns to the page it was on, not the first
+        .onAppear {
+            if selection != tabs.first?.id { restorePosition(to: selection) }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if railWidth == 0 {
                 PagedTabBar(tabs: tabs, progress: progress, onSelect: select)
@@ -146,12 +151,36 @@ struct PagedTabView<Page: View>: View {
         }
     }
 
+    /// The page actually in view, which can differ from `scrolledID` just after
+    /// the pager is rebuilt
+    private var shownID: Int {
+        tabs[min(max(Int(progress.rounded()), 0), tabs.count - 1)].id
+    }
+
     /// A tap on a tab: the page it's already on goes back to its top
     private func select(_ id: Int) {
-        if id == scrolledID {
+        if id == scrolledID, id == shownID {
             reselectCounts[id, default: 0] += 1
+        } else if id == scrolledID {
+            // Believed to be there but showing another page: go there for real
+            restorePosition(to: id, animated: true)
         } else {
             withAnimation(.smooth(duration: 0.35)) { scrolledID = id }
+        }
+    }
+
+    /// Puts the pager on `id` when the scroll view has lost its place. A new scroll
+    /// view, as after folding iPhone Duo shut again, starts on the first page
+    /// whatever `scrolledID` says, and setting the same ID again does nothing; so
+    /// clear it and set it.
+    private func restorePosition(to id: Int, animated: Bool = false) {
+        scrolledID = nil
+        DispatchQueue.main.async {
+            if animated {
+                withAnimation(.smooth(duration: 0.35)) { scrolledID = id }
+            } else {
+                scrolledID = id
+            }
         }
     }
 }
