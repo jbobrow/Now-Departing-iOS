@@ -191,7 +191,7 @@ struct FirstLaunchView: View {
                 }
                 // Opens upward from the button, which sits low on the screen
                 .popover(isPresented: $showingAddFavorite, arrowEdge: .bottom) {
-                    AddFavoritePopover()
+                    AddFavoritePopover(tailEdge: .bottom)
                 }
             }
         }

@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import Combine
 import CoreLocation
 
 struct DashboardLinesSection: View {
@@ -17,7 +18,6 @@ struct DashboardLinesSection: View {
     /// Remembered between launches, like a tab you left open
     @AppStorage("dashboardSelectedLine") private var selectedLineId = "6"
     @State private var showAbout = false
-    @State private var showingLines = false
     /// Opened once the About sheet has closed
     @State private var afterAbout: AboutSheet.AboutDestination?
     @State private var aboutDestination: AboutSheet.AboutDestination?
@@ -33,8 +33,7 @@ struct DashboardLinesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DashboardSectionHeader(title: "Lines")
-
+            // No "Lines" over it: the card's line and map say what it is
             // Sized to fit the column without scrolling: the map gives up height
             // first when space is short, and the signature sits at the bottom
             if layout.mapFills {
@@ -127,7 +126,7 @@ struct DashboardLinesSection: View {
                             .font(DashboardStyle.bold(22))
                             .lineLimit(1)
                             .fixedSize()
-                        Text("\(stations.count) stations")
+                        Text(counts(stations: stations.count))
                             .font(DashboardStyle.regular(13))
                             .foregroundStyle(DashboardStyle.secondary)
                             .fixedSize()
@@ -136,7 +135,7 @@ struct DashboardLinesSection: View {
                         Text(title(terminals: terminals))
                             .font(DashboardStyle.bold(17))
                             .lineLimit(2)
-                        Text("\(stations.count) stations")
+                        Text(counts(stations: stations.count))
                             .font(DashboardStyle.regular(13))
                             .foregroundStyle(DashboardStyle.secondary)
                     }
@@ -183,43 +182,12 @@ struct DashboardLinesSection: View {
         )
     }
 
-    private var pickerBullet: CGFloat { layout.isPhone ? 38 : 56 }
-
-    /// The picked line's circle, which opens every line to choose from
     private var linePicker: some View {
-        Button {
-            showingLines = true
-        } label: {
-            HStack(spacing: 6) {
-                DashboardLineBullet(line: selectedLine, size: 44)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(DashboardStyle.secondary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(selectedLine.label) line")
-        .accessibilityHint("Choose another line")
-        .popover(isPresented: $showingLines, arrowEdge: .top) {
-            // iPhone Duo's inside has under 300 pt below the card's header, so
-            // the six rows are smaller there
-            LineGrid(size: pickerBullet, spacing: layout.isPhone ? 8 : 16) { line in
-                Button {
-                    selectedLineId = line.id
-                    showingLines = false
-                } label: {
-                    DashboardLineBullet(line: line, size: pickerBullet)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(line.id == selectedLineId ? .isSelected : [])
-            }
-            // The same room on every side of the grid
-            .padding(layout.isPhone ? 12 : 24)
-            .presentationCompactAdaptation(.popover)
-            .presentationBackground(DashboardStyle.card)
-            .preferredColorScheme(.dark)
-        }
+        LinePickerButton(line: selectedLine, isPhone: layout.isPhone) { selectedLineId = $0.id }
+    }
+
+    private func counts(stations: Int) -> String {
+        LineMapView.countsText(stations: stations, trips: trips.lastUpdated == nil ? nil : trips.trips, now: now)
     }
 
     private func title(terminals: (north: String?, south: String?)) -> String {

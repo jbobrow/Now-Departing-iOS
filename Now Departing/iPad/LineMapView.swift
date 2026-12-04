@@ -7,10 +7,23 @@
 //
 
 import SwiftUI
+import Combine
 import CoreLocation
 
 struct LineMapView: View {
-    let line: SubwayLine
+    /// The line it opened on; another can be picked from the bullet at the top
+    private let openedLine: SubwayLine
+    @State private var pickedLineId: String?
+    /// The dashboard's map card, which follows the line picked here
+    @AppStorage("dashboardSelectedLine") private var dashboardLineId = "6"
+
+    init(line: SubwayLine) {
+        openedLine = line
+    }
+
+    private var line: SubwayLine {
+        pickedLineId.map { SubwayLineFactory.line(for: $0) } ?? openedLine
+    }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -36,6 +49,8 @@ struct LineMapView: View {
     private static let maxZoom: CGFloat = 8
     /// The legend's size at the bottom left, which the map keeps clear of
     @State private var legendSize: CGSize = .zero
+    /// How tall the panel is on its backing, for the map to start under it upright
+    @State private var panelHeight: CGFloat = 0
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var stations: [Station] { stationDataManager.stations(for: line.id) ?? [] }
@@ -102,20 +117,25 @@ struct LineMapView: View {
                 // The map runs under everything, edge to edge, so nothing clips it;
                 // at its whole-line size it keeps clear of the header and panel
                 if !showsStations {
-                    // The whole screen, centered: the panel holds nothing until a
-                    // stop is tapped, and floats over the map then. A narrow screen
-                    // (iPhone Duo folded) keeps the map under its band
+                    // The whole screen, centered, when the panel holds nothing until a
+                    // stop is tapped; its card floats over the map then. A line with
+                    // a service change or branches to pick has those in the panel all
+                    // along, and the map keeps clear of the panel: beside it
+                    // sideways, under it upright (card and all, once a stop is tapped). A narrow screen (iPhone Duo folded)
+                    // keeps the map under its band
                     let portrait = proxy.size.height > proxy.size.width
                     // Left of the zoom buttons, and as far in from the other side
                     let side = 40 + Self.headerTrailing + Self.zoomButtonsSize.width + 12
+                    let besidePanel = hasStandingPanel && !portrait && !isCompact
+                    let underPanel = hasStandingPanel && portrait && !isCompact
                     map(clear: EdgeInsets(
-                        top: safe.top + (isCompact ? 330 : 96) + (narrow ? Self.narrowTitleHeight : 0),
-                        leading: safe.leading + (isCompact || portrait ? 24 : side),
-                        // The line stops above the legend, which would otherwise sit
-                        // on a line that ends bottom left, like the 6
-                        bottom: safe.bottom + 16 + (isCompact ? 0 : legendSize.height + 16),
+                        top: safe.top + (isCompact ? 330 : 96) + (underPanel ? panelHeight + 16 : 0)
+                            + (narrow ? Self.narrowTitleHeight : 0),
+                        leading: safe.leading + (besidePanel ? 40 + Self.panelWidth + 16 : (isCompact || portrait ? 24 : side)),
+                        // Down to the bottom of the zoom buttons, which it's left of
+                        bottom: isCompact ? safe.bottom + 16 : max(safe.bottom + 24 - LineMapCanvas.Style.full.inset, 0),
                         trailing: safe.trailing + (isCompact || portrait ? 24 : side)
-                    ), safe: safe)
+                    ), safe: safe, panelEdge: besidePanel ? safe.leading + 40 + Self.panelWidth + 8 : 0)
                     .ignoresSafeArea()
                 }
 
@@ -139,26 +159,26 @@ struct LineMapView: View {
                         sidebar(ScrollView(.vertical, showsIndicators: false) { panel.padding(16) })
                             .frame(height: 240)
                     } else {
-                        // Just as tall as what's in it; scrolls only when that's
-                        // taller than the screen
+                        // The panel as tall as what's in it, with the legend at the
+                        // bottom left. When a tapped stop's card leaves no room for
+                        // both, the legend gives way; the panel scrolls only if it's
+                        // taller than the screen on its own.
                         ViewThatFits(in: .vertical) {
-                            sidebar(panel.padding(16))
+                            VStack(alignment: .leading, spacing: 16) {
+                                panelBox
+                                Spacer(minLength: 0)
+                                legendBlock
+                            }
+                            VStack(alignment: .leading, spacing: 16) {
+                                panelBox
+                                Spacer(minLength: 0)
+                            }
                             sidebar(ScrollView(.vertical, showsIndicators: false) { panel.padding(16) })
+                                .frame(width: Self.panelWidth)
                         }
-                        .frame(width: Self.panelWidth)
                     }
-                    if !showsStations {
+                    if !showsStations, isCompact {
                         Spacer(minLength: 0)
-                        // Bottom left where there's room; on a narrow screen (iPhone
-                        // Duo folded) it stays in the panel, which scrolls
-                        if !isCompact {
-                            // On the panel's own translucent backing, so the line and
-                            // its names read through but don't tangle with the text
-                            sidebar(legend.padding(.vertical, 12).padding(.horizontal, 14))
-                                .frame(maxWidth: Self.panelWidth, alignment: .leading)
-                                .onGeometryChange(for: CGSize.self) { $0.size } action: { legendSize = $0 }
-                                .allowsHitTesting(false)
-                        }
                     }
                 }
                 .padding(.horizontal, isCompact ? 20 : 40)
@@ -251,8 +271,17 @@ struct LineMapView: View {
         HStack(alignment: .center, spacing: 14) {
             BackButtons(arrowOnly: narrow) { dismiss() }
 
-            DashboardLineBullet(line: line, size: 44)
-                .padding(.leading, 6)
+            LinePickerButton(line: line, isPhone: !DashboardWidth.isPad) { picked in
+                guard picked.id != line.id else { return }
+                // Nothing about the last line carries over: its stop, branch or zoom
+                selectedKey = nil
+                branchEndKey = nil
+                zoom = 1
+                pan = .zero
+                pickedLineId = picked.id
+                dashboardLineId = picked.id
+            }
+            .padding(.leading, 6)
 
             if !narrow {
                 VStack(alignment: .leading, spacing: 2) {
@@ -291,13 +320,27 @@ struct LineMapView: View {
     private var subtitle: String {
         var keys = Set<String>()
         for station in runs.flatMap({ $0 }) { keys.insert(LineMapCanvas.key(station)) }
-        let branchCount = max(ends.count - 1, 1)
-        return branchCount > 1 ? "\(keys.count) stations · \(branchCount) branches" : "\(keys.count) stations"
+        // What the map shows lit: with a branch picked, the trains to it and the
+        // stations on their way
+        if let branchEndKey, let onTheWay = LineMapCanvas.keys(onTheWayTo: branchEndKey, runs: runs) {
+            keys = onTheWay
+        }
+        return Self.countsText(stations: keys.count, trips: trips.lastUpdated == nil ? nil : shownTrips, now: now)
+    }
+
+    /// "24 active trains at 38 stations"; just the stations until the feed has
+    /// answered. Active trains are those with a stop still to make, which the
+    /// map draws.
+    static func countsText(stations: Int, trips: [TrainTrip]?, now: Date) -> String {
+        guard let trips else { return "\(stations) stations" }
+        let count = trips.filter { $0.nextStop(after: now) != nil }.count
+        return "\(count) active \(count == 1 ? "train" : "trains") at \(stations) stations"
     }
 
     // MARK: - Panel
 
-    private var panel: some View {
+    /// The service change and the branch picker
+    private var standingPanel: some View {
         VStack(alignment: .leading, spacing: 20) {
             if serviceAlertsManager.hasActiveAlerts(for: line.id) {
                 Button {
@@ -331,6 +374,19 @@ struct LineMapView: View {
             if ends.count > 2 {
                 branchPicker
             }
+        }
+    }
+
+    /// Whether the panel has something in it before any stop is tapped
+    private var hasStandingPanel: Bool {
+        serviceAlertsManager.hasActiveAlerts(for: line.id) || ends.count > 2
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if hasStandingPanel {
+                standingPanel
+            }
 
             // A tapped stop's trains, until it's closed. With none tapped the map
             // shows every train, and the closest station says so by its name
@@ -344,6 +400,9 @@ struct LineMapView: View {
                 legend
             }
         }
+        // As wide as its box whatever is in it: a branch picker alone is narrower,
+        // and would sit centered
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var branchPicker: some View {
@@ -394,6 +453,25 @@ struct LineMapView: View {
         .foregroundStyle(DashboardStyle.secondary)
     }
 
+    /// The panel on its backing, or nothing at all when it has nothing in it
+    @ViewBuilder
+    private var panelBox: some View {
+        if hasStandingPanel || selected != nil {
+            sidebar(panel.padding(16))
+                .frame(width: Self.panelWidth)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+        }
+    }
+
+    /// The legend where it sits on its own, bottom left: on the panel's translucent
+    /// backing, so the line and its names read through but don't tangle with the text
+    private var legendBlock: some View {
+        sidebar(legend.padding(.vertical, 12).padding(.horizontal, 14))
+            .frame(maxWidth: Self.panelWidth, alignment: .leading)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { legendSize = $0 }
+            .allowsHitTesting(false)
+    }
+
     private func legendRow<Mark: View>(_ text: String, @ViewBuilder mark: () -> Mark) -> some View {
         HStack(alignment: .center, spacing: 10) {
             mark().frame(width: 24)
@@ -405,11 +483,20 @@ struct LineMapView: View {
 
     // MARK: - Map
 
-    private func map(clear: EdgeInsets, safe: EdgeInsets) -> some View {
+    /// `panelEdge` is where the panel ends when the map is beside it: names and
+    /// pills keep to the right of that, as they keep inside the screen's edges.
+    private func map(clear: EdgeInsets, safe: EdgeInsets, panelEdge: CGFloat = 0) -> some View {
         GeometryReader { proxy in
             // In line with the header's switch above
             let zoomTrailing = safe.trailing + (isCompact ? 20 : 40) + Self.headerTrailing
             let zoomBottom = safe.bottom + (isCompact ? 20 : 24)
+            let legendRect = isCompact ? CGRect.zero : CGRect(
+                x: safe.leading + 40,
+                y: proxy.size.height - zoomBottom - legendSize.height,
+                width: legendSize.width,
+                height: legendSize.height
+            )
+            let clear = aboveLegend(clear, legend: legendRect, safe: safe, in: proxy.size)
             LineMapCanvas(
                 runs: runs,
                 line: line,
@@ -418,6 +505,7 @@ struct LineMapView: View {
                 hereCaption: hereCaption,
                 countsDownToHere: false,
                 selected: selected,
+                branchEndKey: branchEndKey,
                 style: .full,
                 now: now,
                 onTapStop: { station in
@@ -429,7 +517,8 @@ struct LineMapView: View {
                 pan: pan,
                 contentInsets: clear,
                 selectedContentWidth: 400,
-                hiddenEdges: safe,
+                hiddenEdges: EdgeInsets(top: safe.top, leading: max(safe.leading, panelEdge),
+                                        bottom: safe.bottom, trailing: safe.trailing),
                 covered: [
                     CGRect(
                         x: proxy.size.width - zoomTrailing - Self.zoomButtonsSize.width,
@@ -438,12 +527,7 @@ struct LineMapView: View {
                         height: Self.zoomButtonsSize.height
                     ),
                     // The legend, bottom left, where it's there
-                    isCompact ? .zero : CGRect(
-                        x: safe.leading + 40,
-                        y: proxy.size.height - zoomBottom - legendSize.height,
-                        width: legendSize.width,
-                        height: legendSize.height
-                    ),
+                    legendRect,
                 ]
             )
             .simultaneousGesture(magnify(in: proxy.size))
@@ -460,6 +544,28 @@ struct LineMapView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Map of the \(line.label) line")
+    }
+
+    /// `clear` as it is when the line drawn that far down stays off the legend;
+    /// with the line stopping above the legend when it would run under it, like
+    /// the 6, which ends bottom left.
+    private func aboveLegend(_ clear: EdgeInsets, legend: CGRect, safe: EdgeInsets, in size: CGSize) -> EdgeInsets {
+        guard !legend.isEmpty else { return clear }
+        let points = LineMapCanvas.place(runs.flatMap { $0 }, in: size, inset: LineMapCanvas.Style.full.inset, clear: clear)
+        let keepOff = legend.insetBy(dx: -16, dy: -16)
+        let crosses = runs.contains { run in
+            zip(run, run.dropFirst()).contains { a, b in
+                guard let from = points[LineMapCanvas.key(a)], let to = points[LineMapCanvas.key(b)] else { return false }
+                return (0...4).contains { step in
+                    let t = CGFloat(step) / 4
+                    return keepOff.contains(CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
+                }
+            }
+        }
+        guard crosses else { return clear }
+        var raised = clear
+        raised.bottom = safe.bottom + 16 + legend.height + 16
+        return raised
     }
 
     // MARK: - Zoom

@@ -34,6 +34,9 @@ struct LineMapCanvas: View {
     /// until a stop is selected.
     var countsDownToHere = true
     var selected: Station? = nil
+    /// The branch end whose trains are showing, if one is picked. The rest of the
+    /// line, where those trains don't go, is drawn dim.
+    var branchEndKey: String? = nil
     var style: Style = .card
     let now: Date
     /// Called with the stop nearest a tap, when there's one close enough
@@ -129,12 +132,30 @@ struct LineMapCanvas: View {
     // MARK: - Drawing
 
     private func draw(in context: inout GraphicsContext, size: CGSize, points: [String: CGPoint], hereKey: String?, selectedKey: String?, avoiding trainRects: [CGRect]) {
-        for run in runs {
-            let runPoints = run.compactMap { points[Self.key($0)] }
-            guard runPoints.count > 1 else { continue }
-            var path = Path()
-            path.addLines(runPoints)
-            context.stroke(path, with: .color(line.bg_color), style: StrokeStyle(lineWidth: style.lineWidth, lineCap: .round, lineJoin: .round))
+        let lit = branchEndKey.flatMap { Self.keys(onTheWayTo: $0, runs: runs) }
+        let stroke = StrokeStyle(lineWidth: style.lineWidth, lineCap: .round, lineJoin: .round)
+        if let lit {
+            // The dim track first, so the branch picked lies over it where they meet
+            for wantsLit in [false, true] {
+                var path = Path()
+                for run in runs {
+                    for (a, b) in zip(run, run.dropFirst()) {
+                        let isLit = lit.contains(Self.key(a)) && lit.contains(Self.key(b))
+                        guard isLit == wantsLit, let from = points[Self.key(a)], let to = points[Self.key(b)] else { continue }
+                        path.move(to: from)
+                        path.addLine(to: to)
+                    }
+                }
+                context.stroke(path, with: .color(line.bg_color.opacity(wantsLit ? 1 : 0.3)), style: stroke)
+            }
+        } else {
+            for run in runs {
+                let runPoints = run.compactMap { points[Self.key($0)] }
+                guard runPoints.count > 1 else { continue }
+                var path = Path()
+                path.addLines(runPoints)
+                context.stroke(path, with: .color(line.bg_color), style: stroke)
+            }
         }
 
         var drawn = Set<String>()
@@ -142,15 +163,16 @@ struct LineMapCanvas: View {
             let key = Self.key(station)
             guard let point = points[key], drawn.insert(key).inserted else { continue }
             let isMarked = key == hereKey || key == selectedKey
+            let white = Color(white: isMarked || lit?.contains(key) != false ? 1 : 0.4)
             // Stops the line only makes some of the time are drawn hollow
             let partTime = station.serviceHours != nil
             let radius: CGFloat = isMarked ? (style == .card ? 8 : 11) : (partTime ? style.dotRadius - 1 : style.dotRadius)
             let dot = Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
             if partTime && !isMarked {
                 context.fill(dot, with: .color(.black))
-                context.stroke(dot, with: .color(.white), lineWidth: 1.5)
+                context.stroke(dot, with: .color(white), lineWidth: 1.5)
             } else {
-                context.fill(dot, with: .color(.white))
+                context.fill(dot, with: .color(white))
             }
             if isMarked {
                 context.stroke(dot, with: .color(line.bg_color), lineWidth: style == .card ? 3 : 4)
@@ -501,6 +523,34 @@ struct LineMapCanvas: View {
         }
         var seen = Set<String>()
         return tips.filter { count[key($0)] == 1 && seen.insert(key($0)).inserted }
+    }
+
+    /// The stops a train passes on its way to the branch end `end`: the line from
+    /// there back the way trains come. Runs list stops north end first, so that's
+    /// everything south of a north end, and everything north of a south one; the
+    /// other branches at the same end of the line are left out. Nil if `end` isn't
+    /// an end of a run.
+    static func keys(onTheWayTo end: String, runs: [[Station]]) -> Set<String>? {
+        let runKeys = runs.map { $0.map(key) }
+        let southward: Bool
+        if runKeys.contains(where: { $0.first == end }) {
+            southward = true
+        } else if runKeys.contains(where: { $0.last == end }) {
+            southward = false
+        } else {
+            return nil
+        }
+        var found: Set<String> = [end]
+        var queue = [end]
+        while let next = queue.popLast() {
+            for run in runKeys {
+                guard let index = run.firstIndex(of: next) else { continue }
+                for stop in southward ? run[index...] : run[...index] where found.insert(stop).inserted {
+                    queue.append(stop)
+                }
+            }
+        }
+        return found
     }
 
     /// Each station once, by stop, in line order.

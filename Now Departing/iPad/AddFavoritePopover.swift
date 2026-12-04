@@ -8,9 +8,13 @@
 //
 
 import SwiftUI
+import Combine
 import CoreLocation
 
 struct AddFavoritePopover: View {
+    /// The edge its tail is on: top when it opens downward
+    var tailEdge: VerticalEdge = .top
+
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var favoritesManager: FavoritesManager
@@ -27,11 +31,22 @@ struct AddFavoritePopover: View {
     /// iPhone Duo's inner screen: smaller circles, and the steps scroll where the
     /// screen is too short for them (sideways)
     private var isPhone: Bool { !DashboardWidth.isPad }
-    private var bulletSize: CGFloat { isPhone ? 52 : 60 }
+    private var bulletSize: CGFloat { isPhone ? 44 : 60 }
+    private var bulletSpacing: CGFloat { isPhone ? 12 : 18 }
 
     var body: some View {
         Group {
-            if isPhone {
+            if line == nil {
+                // Just the grid of lines, with the same room on every side, as
+                // where a line is picked for the map: it needs no title
+                lineStep.padding(isPhone ? 16 : 24)
+            } else if isPhone, station == nil {
+                // The list of stations is the part that scrolls, and gives up
+                // height where the screen is short (sideways)
+                steps
+                    .padding(20)
+                    .frame(width: 380)
+            } else if isPhone {
                 ScrollView(.vertical, showsIndicators: false) {
                     steps.padding(20)
                 }
@@ -43,8 +58,7 @@ struct AddFavoritePopover: View {
                     .frame(minHeight: 520, alignment: .top)
             }
         }
-        .background(DashboardStyle.card)
-        .preferredColorScheme(.dark)
+        .popoverCard(tailEdge: tailEdge)
         .onReceive(timer) { now = $0 }
         .onChange(of: line?.id) { _, id in
             if let id { trips.load(lineId: id) }
@@ -66,17 +80,14 @@ struct AddFavoritePopover: View {
     // MARK: - Step 1: line
 
     private var lineStep: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            stepHeader(title: "Choose a line", step: 1, back: nil)
-            LineGrid(size: bulletSize, spacing: isPhone ? 14 : 18) { line in
-                Button {
-                    self.line = line
-                } label: {
-                    DashboardLineBullet(line: line, size: bulletSize)
-                }
-                .buttonStyle(.plain)
+        LineGrid(size: bulletSize, spacing: bulletSpacing) { line in
+            Button {
+                self.line = line
+            } label: {
+                DashboardLineBullet(line: line, size: bulletSize)
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(line.label) line")
         }
     }
 
@@ -91,22 +102,23 @@ struct AddFavoritePopover: View {
             $0.display.localizedCaseInsensitiveContains(search) || $0.name.localizedCaseInsensitiveContains(search)
         }
         return VStack(alignment: .leading, spacing: 14) {
-            stepHeader(title: "Choose a station", step: 2, line: line) {
+            // Back, the line picked, and the search: the step needs no title
+            stepHeader(line: line, back: {
                 self.line = nil
                 search = ""
+            }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(DashboardStyle.secondary)
+                    TextField("Search stations", text: $search)
+                        .font(DashboardStyle.regular(15))
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.08)))
             }
-
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(DashboardStyle.secondary)
-                TextField("Search stations", text: $search)
-                    .font(DashboardStyle.regular(15))
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.08)))
 
             if search.isEmpty, let closest {
                 caption("Closest")
@@ -157,7 +169,7 @@ struct AddFavoritePopover: View {
                     }
                 }
             }
-            .frame(height: 300)
+            .frame(minHeight: 140, idealHeight: 300, maxHeight: 300)
         }
     }
 
@@ -167,13 +179,16 @@ struct AddFavoritePopover: View {
         let chosen = direction ?? "N"
         let already = favoritesManager.isFavorite(lineId: line.id, stationName: station.name, direction: chosen)
         return VStack(alignment: .leading, spacing: 14) {
-            stepHeader(title: "Which way?", step: 3, line: line) {
+            stepHeader(line: line, back: {
                 self.station = nil
                 direction = nil
+            }) {
+                Text(station.display)
+                    .font(DashboardStyle.bold(20))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
             }
-            Text(station.display)
-                .font(DashboardStyle.regular(15))
-                .foregroundStyle(DashboardStyle.secondary)
 
             ForEach(["N", "S"], id: \.self) { option in
                 let arrivals = trips.trips.arrivals(at: LineMapCanvas.key(station), direction: option, after: now)
@@ -241,7 +256,7 @@ struct AddFavoritePopover: View {
             .disabled(already)
             .padding(.top, 6)
 
-            Text("It lands at the end of the row, next to the dashed tile. Press and hold a favorite to reorder or remove it.")
+            Text("Press and hold a favorite to reorder or remove it.")
                 .font(DashboardStyle.regular(13))
                 .foregroundStyle(DashboardStyle.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -250,29 +265,21 @@ struct AddFavoritePopover: View {
 
     // MARK: - Pieces
 
-    private func stepHeader(title: String, step: Int, line: SubwayLine? = nil, back: (() -> Void)?) -> some View {
+    /// Back, the line picked, and what the step is about
+    private func stepHeader<Content: View>(line: SubwayLine, back: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 10) {
-            if let back {
-                Button(action: back) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.leading, -12)
-                .accessibilityLabel("Back")
+            Button(action: back) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            if let line {
-                DashboardLineBullet(line: line, size: 30)
-            }
-            Text(title)
-                .font(DashboardStyle.bold(22))
-            Spacer(minLength: 8)
-            Text("\(step) of 3")
-                .font(DashboardStyle.regular(13))
-                .foregroundStyle(DashboardStyle.secondary)
+            .buttonStyle(.plain)
+            .padding(.leading, -12)
+            .accessibilityLabel("Back")
+            DashboardLineBullet(line: line, size: 30)
+            content()
         }
         .frame(minHeight: 44)
     }

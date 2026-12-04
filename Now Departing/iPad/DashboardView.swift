@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import Combine
 
 struct DashboardView: View {
     /// Screens opened from the dashboard. Owned by ContentView, so they move to a

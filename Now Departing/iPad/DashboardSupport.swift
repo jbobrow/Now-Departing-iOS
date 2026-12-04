@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import Combine
 import UIKit
 import CoreLocation
 
@@ -140,7 +141,7 @@ enum DashboardStyle {
     static func regular(_ size: CGFloat) -> Font { .custom("HelveticaNeue", size: size) }
 }
 
-/// "FAVORITES", "NEARBY", "LINES", with an optional note on the right such as
+/// "NEARBY", or "FAVORITES" while they're being reordered, with an optional note on the right such as
 /// "Updated 5s ago".
 struct DashboardSectionHeader: View {
     let title: String
@@ -292,6 +293,77 @@ struct LineGrid<Cell: View>: View {
             }
         }
         .fixedSize()
+    }
+}
+
+/// A line's bullet with a chevron, which opens the grid of lines to pick another.
+/// On the dashboard's map card and at the top of the full-screen line map.
+struct LinePickerButton: View {
+    let line: SubwayLine
+    /// iPhone Duo's inside has under 300 pt below the card's header, so the six
+    /// rows are smaller there
+    let isPhone: Bool
+    let pick: (SubwayLine) -> Void
+
+    @State private var showingLines = false
+
+    private var bullet: CGFloat { isPhone ? 38 : 56 }
+
+    var body: some View {
+        Button {
+            showingLines = true
+        } label: {
+            HStack(spacing: 6) {
+                DashboardLineBullet(line: line, size: 44)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(DashboardStyle.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(line.label) line")
+        .accessibilityHint("Choose another line")
+        .popover(isPresented: $showingLines, arrowEdge: .top) {
+            LineGrid(size: bullet, spacing: isPhone ? 8 : 16) { option in
+                Button {
+                    pick(option)
+                    showingLines = false
+                } label: {
+                    DashboardLineBullet(line: option, size: bullet)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(option.id == line.id ? .isSelected : [])
+            }
+            // The same room on every side of the grid
+            .padding(isPhone ? 12 : 24)
+            .presentationCompactAdaptation(.popover)
+            .popoverCard()
+        }
+    }
+}
+
+extension View {
+    /// How the app's popovers look: dark, on the card color. The system draws a
+    /// popover's tail in its own see-through material whatever the content sets,
+    /// so the card fades out toward the edge the tail is on, and the two meet
+    /// without a line.
+    func popoverCard(tailEdge: VerticalEdge = .top) -> some View {
+        self
+            .presentationBackground {
+                let fade = LinearGradient(
+                    colors: [DashboardStyle.card.opacity(0), DashboardStyle.card],
+                    startPoint: tailEdge == .top ? .top : .bottom,
+                    endPoint: tailEdge == .top ? .bottom : .top
+                )
+                .frame(height: 36)
+                VStack(spacing: 0) {
+                    if tailEdge == .top { fade }
+                    DashboardStyle.card
+                    if tailEdge == .bottom { fade }
+                }
+            }
+            .preferredColorScheme(.dark)
     }
 }
 

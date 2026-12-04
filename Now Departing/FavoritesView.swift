@@ -7,6 +7,7 @@
 
 
 import SwiftUI
+import Combine
 
 struct FavoritesView: View {
     @EnvironmentObject var favoritesManager: FavoritesManager

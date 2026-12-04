@@ -34,6 +34,12 @@ struct DashboardFavoritesRow: View {
 
     private var spacing: CGFloat { layout.isCompact ? 12 : 16 }
 
+    /// A favorite's width in a row `length` wide: three (two on an upright iPhone
+    /// Duo) fill it beside the narrow add tile
+    private func tileWidth(in length: CGFloat) -> CGFloat {
+        max(layout.isPhone ? 160 : 220, (length - layout.addTileWidth - layout.tilesInView * spacing) / layout.tilesInView)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if isEditing {
@@ -56,12 +62,9 @@ struct DashboardFavoritesRow: View {
                     }
                     .buttonStyle(.plain)
                 }
-            } else {
-                DashboardSectionHeader(
-                    title: "Favorites",
-                    note: trainData.updatedNote(for: favoritesManager.favorites, currentTime: currentTime)
-                )
             }
+            // No header otherwise: the tiles say what they are, the empty row's
+            // tile names itself, and Nearby's header has the same "Updated" note
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: spacing) {
@@ -87,19 +90,26 @@ struct DashboardFavoritesRow: View {
                         .highPriorityGesture(reorder(favorite), including: isEditing ? .all : .subviews)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tileWidth = $0 }
                         // Three tiles (two on an upright iPhone Duo) fill the row beside the add tile; more scroll
-                        .containerRelativeFrame(.horizontal) { length, _ in
-                            max(layout.isPhone ? 160 : 220, (length - layout.addTileWidth - layout.tilesInView * spacing) / layout.tilesInView)
-                        }
+                        .containerRelativeFrame(.horizontal) { length, _ in tileWidth(in: length) }
                         .frame(maxHeight: .infinity)
                     }
 
                     if favoritesManager.favorites.isEmpty {
-                        AddFavoriteTile(title: "Add a train you take often") { showingAddFavorite = true }
+                        AddFavoriteTile(title: "Add a train to Favorites") { showingAddFavorite = true }
                             .containerRelativeFrame(.horizontal)
                             .popover(isPresented: $showingAddFavorite, arrowEdge: .top) {
                                 AddFavoritePopover()
                             }
+                    } else if CGFloat(favoritesManager.favorites.count) < layout.tilesInView {
+                        // With room in the row, the size of the favorites beside it
+                        AddFavoriteTile(title: "Add favorite") { showingAddFavorite = true }
+                            .containerRelativeFrame(.horizontal) { length, _ in tileWidth(in: length) }
+                            .frame(maxHeight: .infinity)
+                            .popover(isPresented: $showingAddFavorite, arrowEdge: .top) {
+                                AddFavoritePopover()
+                            }
                     } else {
+                        // A full row: narrow, so it still shows without scrolling
                         AddFavoriteTile { showingAddFavorite = true }
                             .frame(width: layout.addTileWidth)
                             .frame(maxHeight: .infinity)
