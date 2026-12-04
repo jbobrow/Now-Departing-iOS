@@ -270,6 +270,12 @@ struct PulseRing: View {
 /// Every line in four columns of fixed cells, with the same gap across and down,
 /// so each circle has equal room on all four sides wherever the grid appears:
 /// the Lines card's picker, the welcome, and adding a favorite.
+/// The beat the dashboard's sections refresh on, together, so a train that shows
+/// in two of them reads the same in both.
+enum DashboardRefresh {
+    static let tick = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+}
+
 struct LineGrid<Cell: View>: View {
     var size: CGFloat = 48
     var spacing: CGFloat = 14

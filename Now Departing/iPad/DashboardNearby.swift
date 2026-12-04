@@ -43,8 +43,12 @@ struct DashboardNearbySection: View {
             fetchedFrom = nil
         }
         .onChange(of: locationManager.location) { _, _ in start() }
+        // In step with Favorites and the line map
+        .onReceive(DashboardRefresh.tick) { _ in
+            if scenePhase == .active { nearby.refresh() }
+        }
         .onChange(of: scenePhase) { _, phase in
-            // Its minute timer stops in the background and restarts fresh on return
+            // Nothing refreshes in the background; back on screen, it's fresh at once
             if phase == .active {
                 start(force: true)
             } else if phase == .background {
@@ -166,7 +170,7 @@ struct DashboardNearbySection: View {
     }
 
     /// Starts fetching from where the person is, or asks for a fix. Moves under
-    /// 100 m don't restart it; its own timer refreshes every minute.
+    /// 100 m don't restart it; the dashboard's beat refreshes it.
     private func start(force: Bool = false) {
         switch locationManager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways:
@@ -180,7 +184,7 @@ struct DashboardNearbySection: View {
         }
         if !force, let fetchedFrom, fetchedFrom.distance(from: location) < 100 { return }
         fetchedFrom = location
-        nearby.startFetching(location: location)
+        nearby.startFetching(location: location, repeats: false)
     }
 }
 

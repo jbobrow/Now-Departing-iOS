@@ -101,13 +101,15 @@ extension EnvironmentValues {
 /// Back, and once a few screens deep, a way straight home: the stack of screens
 /// opened from one another gets long fast.
 struct BackButtons: View {
+    /// Back as just its arrow, where there's no room for the word
+    var arrowOnly = false
     let back: () -> Void
 
     @Environment(\.dashboardHome) private var home
 
     var body: some View {
         HStack(spacing: 8) {
-            BackPill(action: back)
+            BackPill(arrowOnly: arrowOnly, action: back)
             if let home, home.depth > 1 {
                 Button(action: home.popToDashboard) {
                     Label("Dashboard", systemImage: "square.grid.2x2")

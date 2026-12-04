@@ -37,15 +37,24 @@ class NearbyTrainsManager: ObservableObject {
         self.stationDataManager = newStationDataManager
     }
 
-    func startFetching(location: CLLocation) {
+    /// Fetches now and, unless `repeats` is false, every 60 seconds after. The
+    /// dashboard passes false and calls `refresh()` in step with its other sections.
+    func startFetching(location: CLLocation, repeats: Bool = true) {
         currentLocation = location
         stopFetching()
         fetchNearbyTrains(location: location)
+        guard repeats else { return }
 
         // Refresh every 60 seconds.
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             self?.fetchNearbyTrains(location: location)
         }
+    }
+
+    /// Fetches again from where it last started.
+    func refresh() {
+        guard let currentLocation else { return }
+        fetchNearbyTrains(location: currentLocation)
     }
 
     func stopFetching() {
