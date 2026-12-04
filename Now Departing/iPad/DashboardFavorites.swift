@@ -86,9 +86,9 @@ struct DashboardFavoritesRow: View {
                         .zIndex(draggingId == favorite.id ? 1 : 0)
                         .highPriorityGesture(reorder(favorite), including: isEditing ? .all : .subviews)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tileWidth = $0 }
-                        // Three tiles fill the row beside the add tile; more scroll
+                        // Three tiles (two on an upright iPhone Duo) fill the row beside the add tile; more scroll
                         .containerRelativeFrame(.horizontal) { length, _ in
-                            max(220, (length - layout.addTileWidth - 3 * spacing) / 3)
+                            max(layout.isPhone ? 160 : 220, (length - layout.addTileWidth - layout.tilesInView * spacing) / layout.tilesInView)
                         }
                         .frame(maxHeight: .infinity)
                     }
@@ -118,16 +118,13 @@ struct DashboardFavoritesRow: View {
                 if !dragging, draggingId != nil { finishDrag() }
             }
         }
-        .onAppear { refresh() }
+        // Fresh on coming back from another screen, as Nearby and the map are, so
+        // the three stay on one copy of the times
+        .onAppear { refresh(force: true) }
         .onChange(of: favoritesManager.favorites) { _, _ in refresh() }
-        .task {
-            // Refresh while the dashboard is on screen; cancelled when it goes away
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                guard !Task.isCancelled else { break }
-                // Nothing refreshes in the background
-                if scenePhase == .active { refresh(force: true) }
-            }
+        // In step with Nearby and the line map; nothing refreshes in the background
+        .onReceive(DashboardRefresh.tick) { _ in
+            if scenePhase == .active { refresh(force: true) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh(force: true) }

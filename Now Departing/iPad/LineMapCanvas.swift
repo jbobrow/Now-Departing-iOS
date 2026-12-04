@@ -27,6 +27,12 @@ struct LineMapCanvas: View {
     let trips: [TrainTrip]
     /// The station closest to the person, ringed and named
     let here: Station?
+    /// Under the closest station's name: how far it is, and the walk
+    var hereCaption: String? = nil
+    /// Whether, with no stop selected, the trains shown are the next ones to the
+    /// closest station with their times. If not, every train shows as a marker
+    /// until a stop is selected.
+    var countsDownToHere = true
     var selected: Station? = nil
     var style: Style = .card
     let now: Date
@@ -35,7 +41,7 @@ struct LineMapCanvas: View {
     /// Shown by the selected stop, below it or above it, whichever has room
     var selectedContent: AnyView? = nil
     /// How many trains to show each way: the next ones to reach the selected stop,
-    /// or else the station closest to the person. With neither, none.
+    /// or else the station closest to the person. With neither, every train.
     var trainsPerDirection: Int = 1
     /// Pinch zoom, 1 for the whole line, and how far the zoomed map is panned
     var zoom: CGFloat = 1
@@ -45,6 +51,21 @@ struct LineMapCanvas: View {
     var contentInsets: EdgeInsets = EdgeInsets()
     /// The selected stop's card is kept this far inside the edges
     var selectedContentWidth: CGFloat = 380
+    /// How much of each edge is out of sight or under the system's own things, when
+    /// the map runs past the safe area. Names and pills keep inside it.
+    var hiddenEdges: EdgeInsets = EdgeInsets()
+    /// What floats over the map, like the zoom buttons. Names and pills keep off it.
+    var covered: [CGRect] = []
+
+    /// Where a name or a pill can go and be seen whole
+    private func visibleBounds(in size: CGSize) -> CGRect {
+        CGRect(
+            x: hiddenEdges.leading + 6,
+            y: hiddenEdges.top + 6,
+            width: size.width - hiddenEdges.leading - hiddenEdges.trailing - 12,
+            height: size.height - hiddenEdges.top - hiddenEdges.bottom - 12
+        )
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -54,6 +75,11 @@ struct LineMapCanvas: View {
             )
             let hereKey = here.map(Self.key)
             let selectedKey = selected.map(Self.key)
+            let targetKey = selectedKey ?? (countsDownToHere ? hereKey : nil)
+            let onLine = placedTrains(points: points, targetKey: targetKey)
+            // With a stop to count down to, a few trains and their times, kept from
+            // piling up. With none, every train where it is, as a bare marker
+            let trains = targetKey == nil ? onLine.map(Self.bare) : layOut(onLine, points: points, size: proxy.size)
 
             ZStack(alignment: .topLeading) {
                 // Under the line and dots, so the marker itself stays crisp
@@ -63,28 +89,27 @@ struct LineMapCanvas: View {
                 }
 
                 Canvas { context, size in
-                    draw(in: &context, size: size, points: points, hereKey: hereKey, selectedKey: selectedKey)
+                    draw(in: &context, size: size, points: points, hereKey: hereKey, selectedKey: selectedKey,
+                         avoiding: trains.map(\.rect))
+                    drawCallouts(for: trains, in: &context)
                 }
 
-                ForEach(placedTrains(points: points, targetKey: selectedKey ?? hereKey)) { train in
-                    TrainPill(line: line, isExpress: train.isExpress, text: train.text, compact: style == .card)
-                        .position(train.point)
+                ForEach(trains) { train in
+                    TrainPill(line: line, isExpress: train.isExpress, text: train.text, compact: style == .card || targetKey == nil)
+                        .position(x: train.rect.midX, y: train.rect.midY)
                 }
 
-                if let selectedKey, let point = points[selectedKey], let selectedContent {
-                    // Hovers just under the stop, or over it near the bottom, slid
-                    // sideways to stay on screen
-                    let below = point.y < proxy.size.height * 0.6
-                    let half = selectedContentWidth / 2 + 16
-                    let x = min(max(point.x, half), max(half, proxy.size.width - half))
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .overlay(alignment: below ? .top : .bottom) {
-                            selectedContent
-                                .fixedSize()
-                                .offset(x: x - point.x, y: below ? 18 : -18)
-                        }
-                        .position(point)
+                if let selectedKey, let point = points[selectedKey] {
+                    if let selectedContent {
+                        Self.floating(selectedContent, by: point, in: proxy.size, width: selectedContentWidth)
+                    } else {
+                        // Whoever holds the map floats the card, over everything
+                        // else on screen too, from where this says the stop is
+                        Color.clear
+                            .frame(width: 1, height: 1)
+                            .anchorPreference(key: SelectedStopAnchorKey.self, value: .center) { $0 }
+                            .position(point)
+                    }
                 }
             }
             .contentShape(Rectangle())
@@ -103,7 +128,7 @@ struct LineMapCanvas: View {
 
     // MARK: - Drawing
 
-    private func draw(in context: inout GraphicsContext, size: CGSize, points: [String: CGPoint], hereKey: String?, selectedKey: String?) {
+    private func draw(in context: inout GraphicsContext, size: CGSize, points: [String: CGPoint], hereKey: String?, selectedKey: String?, avoiding trainRects: [CGRect]) {
         for run in runs {
             let runPoints = run.compactMap { points[Self.key($0)] }
             guard runPoints.count > 1 else { continue }
@@ -139,7 +164,7 @@ struct LineMapCanvas: View {
         if let here, let hereKey, points[hereKey] != nil { named.append(here) }
         named += Self.ends(of: runs)
         if zoom >= 2.5 { named += Self.unique(runs.flatMap { $0 }) }
-        drawLabels(Self.unique(named), in: &context, size: size, points: points, hereKey: hereKey, selectedKey: selectedKey)
+        drawLabels(Self.unique(named), in: &context, size: size, points: points, hereKey: hereKey, selectedKey: selectedKey, avoiding: trainRects)
     }
 
     // MARK: - Labels
@@ -147,13 +172,14 @@ struct LineMapCanvas: View {
     /// Sets each name off to one side of the line with a light callout line back
     /// to its stop, choosing the side and distance that keep it clear of the line,
     /// the names already placed and the edges. A name with no clear spot is left
-    /// off, unless it's the person's station or an end of the line.
-    private func drawLabels(_ stations: [Station], in context: inout GraphicsContext, size: CGSize, points: [String: CGPoint], hereKey: String?, selectedKey: String?) {
+    /// off, unless it's the person's station or an end of the line. Names keep clear
+    /// of the trains too, which were placed first.
+    private func drawLabels(_ stations: [Station], in context: inout GraphicsContext, size: CGSize, points: [String: CGPoint], hereKey: String?, selectedKey: String?, avoiding trainRects: [CGRect]) {
         let track = trackSamples(points: points)
         let ends = Set(Self.ends(of: runs).map(Self.key))
-        let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 6)
+        let bounds = visibleBounds(in: size)
         let fontSize: CGFloat = style == .card ? 12 : 13
-        var placed: [CGRect] = []
+        var placed = trainRects
 
         for station in stations {
             let key = Self.key(station)
@@ -161,29 +187,41 @@ struct LineMapCanvas: View {
             let isHere = key == hereKey
             let mustShow = isHere || ends.contains(key)
 
-            let text = context.resolve(
-                Text(station.display)
-                    .font(isHere ? DashboardStyle.bold(fontSize + 1) : DashboardStyle.regular(fontSize))
-                    .foregroundColor(isHere ? .white : DashboardStyle.secondary)
-            )
-            let textSize = text.measure(in: CGSize(width: 260, height: 40))
+            var name = Text(station.display)
+                .font(isHere ? DashboardStyle.bold(fontSize + 1) : DashboardStyle.regular(fontSize))
+                .foregroundColor(isHere ? .white : DashboardStyle.secondary)
+            if isHere, let hereCaption {
+                name = name + Text("\n" + hereCaption)
+                    .font(DashboardStyle.regular(fontSize))
+                    .foregroundColor(DashboardStyle.secondary)
+            }
+            let text = context.resolve(name)
+            let textSize = text.measure(in: CGSize(width: 260, height: 60))
             let normal = normalAtStop(key, points: points)
             let dotRadius: CGFloat = isHere ? (style == .card ? 8 : 11) : style.dotRadius
 
             var best: (rect: CGRect, anchor: CGPoint, side: CGPoint, score: Double)?
             // Square to the track both ways first, then straight out each way
+            // then cornerwise, for a stop with trains' pills all around it
             let sides = [normal, CGPoint(x: -normal.x, y: -normal.y),
-                         CGPoint(x: -1, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 1)]
+                         CGPoint(x: -1, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 1),
+                         CGPoint(x: 0.7, y: 0.7), CGPoint(x: -0.7, y: 0.7), CGPoint(x: 0.7, y: -0.7), CGPoint(x: -0.7, y: -0.7)]
             for (order, side) in sides.enumerated() {
-                for distance in [20.0, 34.0, 52.0] {
+                for distance in [20.0, 28.0, 34.0, 42.0, 52.0, 76.0, 104.0] {
                     let anchor = CGPoint(x: point.x + side.x * distance, y: point.y + side.y * distance)
-                    let rect = Self.labelRect(size: textSize, at: anchor, side: side)
+                    var rect = Self.labelRect(size: textSize, at: anchor, side: side)
+                    // Above or below a stop near the side, the name slides in from the edge
+                    if abs(side.x) <= 0.4, rect.width <= bounds.width {
+                        rect.origin.x = min(max(rect.minX, bounds.minX), bounds.maxX - rect.width)
+                    }
                     var score = distance / 100 + (order < 2 ? 0 : 0.5)
                     let padded = rect.insetBy(dx: -4, dy: -3)
                     score += Double(track.filter { padded.contains($0) }.count) * 2
                     score += Double(placed.filter { $0.intersects(padded) }.count) * 10
-                    // Cut off at the edge is worse than touching the line
+                    // Cut off at the edge, or under the zoom buttons, is worse than
+                    // touching the line
                     if !bounds.contains(rect) { score += 200 }
+                    if covered.contains(where: { $0.intersects(padded) }) { score += 200 }
                     if score < (best?.score ?? .infinity) {
                         best = (rect, anchor, side, score)
                     }
@@ -255,15 +293,25 @@ struct LineMapCanvas: View {
 
     private struct PlacedTrain: Identifiable {
         let id: String
+        /// Where the train is on the line
         let point: CGPoint
+        /// Which way the line runs there, as a unit vector
+        let heading: CGPoint
         let isExpress: Bool
         let text: String?
+        /// When it reaches the stop the times are for
+        let time: Date?
+        /// Where its pill goes: on the train, or set off to one side with a callout
+        var rect: CGRect = .zero
+        var callout: (from: CGPoint, to: CGPoint)?
     }
 
-    /// The next trains each way to reach `targetKey`, which is all a map needs:
-    /// every train on a line at once is too many to read.
+    /// The next trains each way to reach `targetKey`, since every train's time at
+    /// once is too many to read. With no stop to count down to (nobody tapped one,
+    /// and the person isn't near the line), every train still running, so the map
+    /// never looks as if the line has none.
     private func shownTrips(targetKey: String?) -> [TrainTrip] {
-        guard let targetKey else { return [] }
+        guard let targetKey else { return trips.filter { $0.nextStop(after: now) != nil } }
         return ["N", "S"].flatMap { direction in
             trips
                 .filter { $0.direction == direction }
@@ -277,6 +325,15 @@ struct LineMapCanvas: View {
         }
     }
 
+    /// A train's marker centered on the train, with no time
+    private static func bare(_ train: PlacedTrain) -> PlacedTrain {
+        var train = train
+        let size = pillSize(nil, compact: true)
+        train.rect = CGRect(x: train.point.x - size.width / 2, y: train.point.y - size.height / 2,
+                            width: size.width, height: size.height)
+        return train
+    }
+
     /// Each train between the stop it last left and its next one, by time. The
     /// feed only has a train's stops still to come, so the stop it left is the
     /// one before its next along the line, in the direction it's going.
@@ -284,8 +341,12 @@ struct LineMapCanvas: View {
         shownTrips(targetKey: targetKey).compactMap { trip -> PlacedTrain? in
             guard let next = trip.nextStop(after: now), let nextPoint = points[next.stopId] else { return nil }
             var point = nextPoint
+            var heading = CGPoint(x: 0, y: 1)
             if let previous = previousStop(before: next.stopId, direction: trip.direction, trip: trip),
                let previousPoint = points[previous] {
+                let dx = nextPoint.x - previousPoint.x, dy = nextPoint.y - previousPoint.y
+                let length = hypot(dx, dy)
+                if length > 0.001 { heading = CGPoint(x: dx / length, y: dy / length) }
                 // About a minute and a half between stops
                 let remaining = next.time.timeIntervalSince(now)
                 let progress = 1 - min(max(remaining / 90, 0), 1)
@@ -295,11 +356,103 @@ struct LineMapCanvas: View {
                 )
             }
             var text: String? = nil
-            if let targetKey, let time = trip.time(at: targetKey), time > now {
+            let time = targetKey.flatMap { trip.time(at: $0) }.flatMap { $0 > now ? $0 : nil }
+            if let time {
                 text = TimeFormatter.formatArrivalTime(time, currentTime: now, fullText: true)
             }
-            return PlacedTrain(id: trip.id, point: point, isExpress: trip.isExpress, text: text)
+            return PlacedTrain(id: trip.id, point: point, heading: heading, isExpress: trip.isExpress, text: text, time: time)
         }
+    }
+
+    /// Keeps the trains' pills from piling up, the way station names do: the soonest
+    /// train keeps its pill on the line, and one that would cover another pill or
+    /// another train goes off to the side, choosing the side and distance that keep
+    /// it clear of the line, the other pills and the edges, with a callout back to
+    /// a dot where the train is.
+    private func layOut(_ trains: [PlacedTrain], points: [String: CGPoint], size: CGSize) -> [PlacedTrain] {
+        guard !trains.isEmpty else { return trains }
+        let compact = style == .card
+        let bounds = visibleBounds(in: size)
+        let track = trains.count > 1 ? trackSamples(points: points) : []
+        // Where each train is, which no other pill should hide
+        let spots = trains.map { (id: $0.id, rect: CGRect(x: $0.point.x - 7, y: $0.point.y - 7, width: 14, height: 14)) }
+        var placed: [CGRect] = []
+        var result: [PlacedTrain] = []
+
+        for var train in trains.sorted(by: { ($0.time ?? .distantFuture) < ($1.time ?? .distantFuture) }) {
+            let pill = Self.pillSize(train.text, compact: compact)
+            let others = spots.filter { $0.id != train.id }.map(\.rect)
+            let onTrain = CGRect(x: train.point.x - pill.width / 2, y: train.point.y - pill.height / 2,
+                                 width: pill.width, height: pill.height)
+            let paddedOnTrain = onTrain.insetBy(dx: -3, dy: -3)
+
+            if !placed.contains(where: { $0.intersects(paddedOnTrain) }) && !others.contains(where: { $0.intersects(onTrain) }) {
+                train.rect = onTrain
+            } else {
+                let square = CGPoint(x: -train.heading.y, y: train.heading.x)
+                let normal = square.x < 0 ? CGPoint(x: -square.x, y: -square.y) : square
+                // Square to the line both ways first, then straight out each way
+                let sides = [normal, CGPoint(x: -normal.x, y: -normal.y),
+                             CGPoint(x: 1, y: 0), CGPoint(x: -1, y: 0), CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 1)]
+                var best: (rect: CGRect, side: CGPoint, anchor: CGPoint, score: Double)?
+                for (order, side) in sides.enumerated() {
+                    for distance in [24.0, 40.0, 58.0] {
+                        let anchor = CGPoint(x: train.point.x + side.x * distance, y: train.point.y + side.y * distance)
+                        let rect = Self.labelRect(size: pill, at: anchor, side: side)
+                        let padded = rect.insetBy(dx: -3, dy: -3)
+                        var score = distance / 100 + (order < 2 ? 0 : 0.5)
+                        score += Double(track.filter { padded.contains($0) }.count) * 0.5
+                        score += Double(placed.filter { $0.intersects(padded) }.count) * 10
+                        score += Double(others.filter { $0.intersects(padded) }.count) * 5
+                        if !bounds.contains(rect) { score += 200 }
+                        if covered.contains(where: { $0.intersects(padded) }) { score += 200 }
+                        if score < (best?.score ?? .infinity) {
+                            best = (rect, side, anchor, score)
+                        }
+                    }
+                }
+                if let best {
+                    train.rect = best.rect
+                    train.callout = (
+                        from: CGPoint(x: train.point.x + best.side.x * 7, y: train.point.y + best.side.y * 7),
+                        to: best.anchor
+                    )
+                } else {
+                    train.rect = onTrain
+                }
+            }
+            placed.append(train.rect)
+            result.append(train)
+        }
+        return result
+    }
+
+    /// For each pill set off to the side, a line back to a dot where its train is.
+    private func drawCallouts(for trains: [PlacedTrain], in context: inout GraphicsContext) {
+        let radius: CGFloat = style == .card ? 4 : 5
+        for train in trains {
+            guard let callout = train.callout else { continue }
+            var path = Path()
+            path.move(to: callout.from)
+            path.addLine(to: callout.to)
+            context.stroke(path, with: .color(.white.opacity(0.6)), lineWidth: 1.5)
+            let dot = Path(ellipseIn: CGRect(x: train.point.x - radius, y: train.point.y - radius, width: radius * 2, height: radius * 2))
+            context.fill(dot, with: .color(line.bg_color))
+            context.stroke(dot, with: .color(.white), lineWidth: 1.5)
+        }
+    }
+
+    /// How big a `TrainPill` is, worked out from its parts so pills can be placed
+    /// before they're drawn
+    private static func pillSize(_ text: String?, compact: Bool) -> CGSize {
+        let badge: CGFloat = compact ? 18 : 22
+        let height = badge + 6
+        guard let text else { return CGSize(width: height, height: height) }
+        let fontSize: CGFloat = compact ? 12 : 13
+        let font = UIFont(name: "HelveticaNeue-Bold", size: fontSize) ?? .boldSystemFont(ofSize: fontSize)
+        let textWidth = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        // Padding, badge, spacing, text, its trailing padding, padding
+        return CGSize(width: 3 + badge + 4 + textWidth + 6 + 3, height: height)
     }
 
     /// The stop before `stopId` on the way the train is going. Runs list stops
@@ -415,8 +568,9 @@ struct TrainPill: View {
     var body: some View {
         let size: CGFloat = compact ? 18 : 22
         HStack(spacing: 4) {
-            Text(line.label)
-                .font(DashboardStyle.bold(size * 0.65))
+            // A train, in the line's color: the page already says which line
+            Image(systemName: "tram.fill")
+                .font(.system(size: size * 0.55, weight: .semibold))
                 .foregroundStyle(line.fg_color)
                 .frame(width: size, height: size)
                 .background {
@@ -438,5 +592,31 @@ struct TrainPill: View {
         .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text.map { "\(line.label) train, \($0) away" } ?? "\(line.label) train")
+    }
+}
+
+extension LineMapCanvas {
+    /// A selected stop's card: just under the stop, or over it near the bottom,
+    /// slid sideways to stay on screen
+    static func floating<Content: View>(_ content: Content, by point: CGPoint, in size: CGSize, width: CGFloat) -> some View {
+        let below = point.y < size.height * 0.6
+        let half = width / 2 + 16
+        let x = min(max(point.x, half), max(half, size.width - half))
+        return Color.clear
+            .frame(width: 1, height: 1)
+            .overlay(alignment: below ? .top : .bottom) {
+                content
+                    .fixedSize()
+                    .offset(x: x - point.x, y: below ? 18 : -18)
+            }
+            .position(point)
+    }
+}
+
+/// Where the selected stop is on a map that leaves its card to the view holding it
+struct SelectedStopAnchorKey: PreferenceKey {
+    static let defaultValue: Anchor<CGPoint>? = nil
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+        value = value ?? nextValue()
     }
 }

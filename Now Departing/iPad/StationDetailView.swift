@@ -77,6 +77,8 @@ struct StationDetailView: View {
     @State private var alertLine: SubwayLine?
     /// Too narrow for the side column, as in portrait
     @State private var isNarrow = false
+    /// iPhone Duo folded: one direction per row, and the title over its button
+    @State private var isSlim = false
     @State private var now = Date()
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -124,6 +126,7 @@ struct StationDetailView: View {
         .padding(.top, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onGeometryChange(for: Bool.self) { $0.size.width < 1150 } action: { isNarrow = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 500 } action: { isSlim = $0 }
         .background(Color.black.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .swipeBackEnabled()
@@ -146,40 +149,59 @@ struct StationDetailView: View {
 
     // MARK: - Title
 
+    @ViewBuilder
     private var titleRow: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(station.display)
-                    .font(DashboardStyle.bold(30))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                HStack(spacing: 6) {
-                    if let meters = distance(to: station) {
-                        Text(Self.distanceText(meters) + " ·")
-                        WalkTime.format(WalkTime.estimatedSeconds(meters))
-                        Text("·")
-                    }
-                    if let note = TimeFormatter.updatedNote(lastUpdated: model.lastUpdated, isOffline: model.isOffline, currentTime: now) {
-                        Text(note).monospacedDigit()
-                    }
-                }
-                .font(DashboardStyle.regular(15))
-                .foregroundStyle(DashboardStyle.secondary)
+        if isSlim {
+            VStack(alignment: .leading, spacing: 12) {
+                titleText
+                directionsButton
             }
-            Spacer(minLength: 16)
-            if station.coordinate != nil {
-                Button {
-                    openDirections()
-                } label: {
-                    Label("Get Directions", systemImage: "figure.walk")
-                        .font(DashboardStyle.bold(15))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 18)
-                        .frame(height: 44)
-                        .background(Capsule().fill(DashboardStyle.fill))
-                }
-                .buttonStyle(.plain)
+        } else {
+            HStack(alignment: .center, spacing: 16) {
+                titleText
+                Spacer(minLength: 16)
+                directionsButton
             }
+        }
+    }
+
+    private var titleText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(station.display)
+                .font(DashboardStyle.bold(30))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+            HStack(spacing: 6) {
+                if let meters = distance(to: station) {
+                    Text(Self.distanceText(meters) + " ·")
+                    WalkTime.format(WalkTime.estimatedSeconds(meters))
+                    Text("·")
+                }
+                if let note = TimeFormatter.updatedNote(lastUpdated: model.lastUpdated, isOffline: model.isOffline, currentTime: now) {
+                    Text(note).monospacedDigit()
+                }
+            }
+            .font(DashboardStyle.regular(15))
+            .foregroundStyle(DashboardStyle.secondary)
+            .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var directionsButton: some View {
+        if station.coordinate != nil {
+            Button {
+                openDirections()
+            } label: {
+                Label("Get Directions", systemImage: "figure.walk")
+                    .font(DashboardStyle.bold(15))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 18)
+                    .frame(height: 44)
+                    .background(Capsule().fill(DashboardStyle.fill))
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -194,7 +216,11 @@ struct StationDetailView: View {
                         size: 56,
                         showsAlert: serviceAlertsManager.hasActiveAlerts(for: platform.line.id)
                     )
-                    HStack(alignment: .top, spacing: 10) {
+                    // Side by side with room for both; one over the other without
+                    let directions = isSlim
+                        ? AnyLayout(VStackLayout(spacing: 10))
+                        : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+                    directions {
                         ForEach(["N", "S"], id: \.self) { direction in
                             directionBox(platform, direction: direction)
                         }

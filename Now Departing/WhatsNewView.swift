@@ -36,6 +36,18 @@ struct WhatsNew: Identifiable {
     /// Every version with something to show, newest first. A version without
     /// an entry shows nothing.
     static let releases: [WhatsNew] = [
+        // All iPhone Duo, so iPad keeps showing 1.9's
+        WhatsNew(version: "2.0", items: [
+            Item(icon: "rectangle.split.2x1", title: "Made for iPhone Duo",
+                 detail: "Unfold for your favorites, the stations around you and a map of every line, all on one screen. Folded, the familiar pages are on the front.",
+                 onlyOnPhone: true),
+            Item(icon: "map", title: "Line maps",
+                 detail: "Every branch and stop of a line on iPhone Duo's inside screen, with the next trains coming to your station. Pinch to zoom, or tap a stop for its trains.",
+                 onlyOnPhone: true),
+            Item(icon: "arrow.left.arrow.right", title: "Fold without losing your place",
+                 detail: "A train, station or line you have open stays open when you fold or unfold.",
+                 onlyOnPhone: true),
+        ]),
         WhatsNew(version: "1.9", items: [
             Item(icon: "ipad.landscape", title: "Now on iPad",
                  detail: "Open Now Departing on your iPad for your favorites, the stations around you and a map of every line, all on one screen.",

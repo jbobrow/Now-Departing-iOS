@@ -94,7 +94,12 @@ final class MTAFeedService {
     // Simple in-memory cache: feed URL → (fetchDate, parsedUpdates)
     private var cache: [URL: (date: Date, updates: [GTFSTripUpdate])] = [:]
     private var alertCache: [URL: (date: Date, alerts: [GTFSAlert])] = [:]
-    private let cacheTTL: TimeInterval = 30  // seconds; GTFS-RT feeds refresh ~every 30s
+    /// A little under the 30 seconds screens refresh at, so a refresh that fires
+    /// a moment early still gets a new copy rather than the last one again
+    private let cacheTTL: TimeInterval = 25
+    /// Requests under way, with everyone waiting on each
+    private var inFlight: [URL: [(Result<[GTFSTripUpdate], MTAFeedError>) -> Void]] = [:]
+    private let feedLock = NSLock()
 
     private init() {
         let config = URLSessionConfiguration.default
@@ -417,39 +422,50 @@ final class MTAFeedService {
         url: URL,
         completion: @escaping (Result<[GTFSTripUpdate], MTAFeedError>) -> Void
     ) {
+        feedLock.lock()
         // Return cached result if fresh enough.
         if let cached = cache[url], Date().timeIntervalSince(cached.date) < cacheTTL {
+            feedLock.unlock()
             completion(.success(cached.updates))
             return
         }
+        // Already on its way: everyone asking gets that one copy, so two parts
+        // of a screen never show the same train from different fetches
+        if inFlight[url] != nil {
+            inFlight[url]?.append(completion)
+            feedLock.unlock()
+            return
+        }
+        inFlight[url] = [completion]
+        feedLock.unlock()
 
         let request = MTAFeedConfiguration.request(for: url)
 
         session.dataTask(with: request) { [weak self] data, response, error in
             guard let self = self else { return }
 
+            let result: Result<[GTFSTripUpdate], MTAFeedError>
             if let error = error {
-                completion(.failure(.networkError(error)))
-                return
+                result = .failure(.networkError(error))
+            } else if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                result = .failure(.httpError(http.statusCode))
+            } else if let data = data, !data.isEmpty {
+                do {
+                    result = .success(try self.parser.parse(data))
+                } catch {
+                    result = .failure(.parseError(error))
+                }
+            } else {
+                result = .failure(.noData)
             }
 
-            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                completion(.failure(.httpError(http.statusCode)))
-                return
-            }
-
-            guard let data = data, !data.isEmpty else {
-                completion(.failure(.noData))
-                return
-            }
-
-            do {
-                let updates = try self.parser.parse(data)
+            self.feedLock.lock()
+            if case .success(let updates) = result {
                 self.cache[url] = (date: Date(), updates: updates)
-                completion(.success(updates))
-            } catch {
-                completion(.failure(.parseError(error)))
             }
+            let waiting = self.inFlight.removeValue(forKey: url) ?? []
+            self.feedLock.unlock()
+            waiting.forEach { $0(result) }
         }.resume()
     }
 }

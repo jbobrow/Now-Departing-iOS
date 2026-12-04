@@ -24,9 +24,10 @@ struct DashboardLinesSection: View {
     @Environment(\.dashboardZoomNamespace) private var zoomNamespace
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var trips = LineTripsModel()
-    /// Ticks so trains move along the map between refreshes
+    /// Ticks so trains move along the map between refreshes, and each second so
+    /// their times turn over with the ones in Favorites and Nearby
     @State private var now = Date()
-    private let timer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var selectedLine: SubwayLine { SubwayLineFactory.line(for: selectedLineId) }
 
@@ -36,7 +37,7 @@ struct DashboardLinesSection: View {
 
             // Sized to fit the column without scrolling: the map gives up height
             // first when space is short, and the signature sits at the bottom
-            if layout == .landscape {
+            if layout.mapFills {
                 // The map takes whatever height the column has left
                 routeCard(mapHeight: .infinity)
                     .layoutPriority(1)
@@ -45,25 +46,34 @@ struct DashboardLinesSection: View {
                     .layoutPriority(1)
             }
 
-            Spacer(minLength: 12)
+            if layout.isPhone {
+                // iPhone Duo's inner screen gives the map the room; About is on the
+                // Lines page when folded
+                Color.clear.frame(height: 24)   // clear of the home indicator
+            } else {
+                Spacer(minLength: 12)
 
-            SignatureButton { showAbout = true }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 36)   // clear of the home indicator
+                SignatureButton { showAbout = true }
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 36)   // clear of the home indicator
+            }
         }
         .task(id: selectedLineId) {
             // Trains on the picked line, refreshed while the dashboard is up
             trips.load(lineId: selectedLineId)
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                guard !Task.isCancelled else { break }
-                if scenePhase == .active { trips.refresh() }
-            }
+        }
+        // In step with Favorites and Nearby, on coming back to the dashboard too
+        .onAppear { trips.refresh() }
+        .onReceive(DashboardRefresh.tick) { _ in
+            if scenePhase == .active { trips.refresh() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { trips.refresh() }
         }
         .onReceive(timer) { now = $0 }
+        // Folding an iPhone Duo swaps the dashboard out: take the sheet with it.
+        // (Not the full-screen pages, whose own showing fires this too.)
+        .onDisappear { showAbout = false }
         .fullScreenCover(item: $aboutDestination) { destination in
             aboutPage(destination)
         }
@@ -110,13 +120,27 @@ struct DashboardLinesSection: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
                 linePicker
-                Text(title(terminals: terminals))
-                    .font(DashboardStyle.bold(22))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text("\(stations.count) stations")
-                    .font(DashboardStyle.regular(13))
-                    .foregroundStyle(DashboardStyle.secondary)
+                // In a narrow card the count goes under the name, which can then take two lines
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        Text(title(terminals: terminals))
+                            .font(DashboardStyle.bold(22))
+                            .lineLimit(1)
+                            .fixedSize()
+                        Text("\(stations.count) stations")
+                            .font(DashboardStyle.regular(13))
+                            .foregroundStyle(DashboardStyle.secondary)
+                            .fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(terminals: terminals))
+                            .font(DashboardStyle.bold(17))
+                            .lineLimit(2)
+                        Text("\(stations.count) stations")
+                            .font(DashboardStyle.regular(13))
+                            .foregroundStyle(DashboardStyle.secondary)
+                    }
+                }
                 Spacer(minLength: 0)
                 NavigationLink(value: DashboardRoute.lineMap(selectedLine)) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -159,6 +183,8 @@ struct DashboardLinesSection: View {
         )
     }
 
+    private var pickerBullet: CGFloat { layout.isPhone ? 38 : 56 }
+
     /// The picked line's circle, which opens every line to choose from
     private var linePicker: some View {
         Button {
@@ -176,18 +202,20 @@ struct DashboardLinesSection: View {
         .accessibilityLabel("\(selectedLine.label) line")
         .accessibilityHint("Choose another line")
         .popover(isPresented: $showingLines, arrowEdge: .top) {
-            LineGrid(size: 56, spacing: 16) { line in
+            // iPhone Duo's inside has under 300 pt below the card's header, so
+            // the six rows are smaller there
+            LineGrid(size: pickerBullet, spacing: layout.isPhone ? 8 : 16) { line in
                 Button {
                     selectedLineId = line.id
                     showingLines = false
                 } label: {
-                    DashboardLineBullet(line: line, size: 56)
+                    DashboardLineBullet(line: line, size: pickerBullet)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(line.id == selectedLineId ? .isSelected : [])
             }
             // The same room on every side of the grid
-            .padding(24)
+            .padding(layout.isPhone ? 12 : 24)
             .presentationCompactAdaptation(.popover)
             .presentationBackground(DashboardStyle.card)
             .preferredColorScheme(.dark)

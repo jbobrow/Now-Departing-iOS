@@ -18,6 +18,9 @@ struct StationDeparturesCard: View {
     let isLoaded: Bool
     let now: Date
     var onClose: (() -> Void)? = nil
+    /// The rule under the last row. Off where the card has an edge of its own
+    /// just below, which a rule that close would look cut off by.
+    var endsWithRule = true
 
     @EnvironmentObject var stationDataManager: StationDataManager
 
@@ -92,7 +95,8 @@ struct StationDeparturesCard: View {
                     direction: direction,
                     arrivals: trips.arrivals(at: LineMapCanvas.key(station), direction: direction, after: now),
                     isLoaded: isLoaded,
-                    now: now
+                    now: now,
+                    showsRule: endsWithRule || direction != "S"
                 )
             }
         }
@@ -109,6 +113,7 @@ struct DirectionDepartureRow: View {
     let arrivals: [StopArrival]
     let isLoaded: Bool
     let now: Date
+    var showsRule = true
 
     @EnvironmentObject var stationDataManager: StationDataManager
     @EnvironmentObject var serviceAlertsManager: ServiceAlertsManager
@@ -153,7 +158,9 @@ struct DirectionDepartureRow: View {
             .foregroundStyle(.white)
             .padding(.vertical, 10)
             .overlay(alignment: .bottom) {
-                Rectangle().fill(DashboardStyle.rule).frame(height: 1)
+                if showsRule {
+                    Rectangle().fill(DashboardStyle.rule).frame(height: 1)
+                }
             }
             .contentShape(Rectangle())
         }

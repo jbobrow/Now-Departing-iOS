@@ -20,6 +20,8 @@ struct ContentView: View {
     /// iPad's dashboard, shown instead of the tabs in wide windows, and the screens
     /// opened from it
     @State private var usesDashboard = false
+    /// Goes up when the tabs take over a screen from the dashboard, so they open on its page
+    @State private var tabsStart = 0
     @State private var dashboardPath = NavigationPath()
     @AppStorage(Onboarding.completedKey) private var hasCompletedOnboarding = false
     @State private var showOnboarding = false
@@ -37,26 +39,25 @@ struct ContentView: View {
     var body: some View {
         Group {
             if isReady {
-                if DashboardWidth.isPad {
-                    GeometryReader { proxy in
-                        let showsDashboard = DashboardWidth.usesDashboard(width: proxy.size.width, current: usesDashboard)
-                        Group {
-                            if showsDashboard {
-                                DashboardView(path: $dashboardPath)
-                            } else {
-                                tabsView
-                            }
-                        }
-                        .onChange(of: showsDashboard, initial: true) { _, wide in
-                            guard wide != usesDashboard else { return }
-                            moveOpenScreens(toDashboard: wide)
-                            usesDashboard = wide
+                // The dashboard on iPad, and on iPhone Duo's inner screen; the tabs
+                // everywhere else
+                GeometryReader { proxy in
+                    let showsDashboard = DashboardWidth.usesDashboard(size: proxy.size, current: usesDashboard)
+                    Group {
+                        if showsDashboard {
+                            DashboardView(path: $dashboardPath)
+                        } else {
+                            tabsView
                         }
                     }
-                } else {
-                    // iPhone: the tabs, with nothing measuring the window around them
-                    tabsView
+                    .onChange(of: showsDashboard, initial: true) { _, wide in
+                        guard wide != usesDashboard else { return }
+                        moveOpenScreens(toDashboard: wide)
+                        usesDashboard = wide
+                    }
                 }
+                // The keyboard coming up isn't a change of screen
+                .ignoresSafeArea(.keyboard)
             } else {
                 ProgressView("Initializing...")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,12 +73,10 @@ struct ContentView: View {
                             isReady = true
                             if hasCompletedOnboarding {
                                 showWhatsNewIfNeeded()
-                            } else if !DashboardWidth.isPad {
-                                showOnboarding = true
                             } else {
-                                // iPad welcomes people on the dashboard itself (FirstLaunchView);
-                                // a window too narrow for it gets the walkthrough. Decided a
-                                // moment later, once the window's layout is known.
+                                // The dashboard welcomes people itself (FirstLaunchView); the
+                                // tabs get the walkthrough. Decided a moment later, once the
+                                // window's layout is known.
                                 DispatchQueue.main.async {
                                     if !usesDashboard && !hasCompletedOnboarding {
                                         showOnboarding = true
@@ -144,6 +143,7 @@ struct ContentView: View {
             }
         }
         .tint(.blue)
+        .id(tabsStart)
     }
 
     /// Keeps the screen someone has open when the window crosses the width where
@@ -159,6 +159,8 @@ struct ContentView: View {
             favoritesPath = dashboardPath
             selectedTab = 2
             dashboardPath = NavigationPath()
+            // The tabs were built a moment ago, on their first page; start them on this one
+            tabsStart += 1
         }
     }
 

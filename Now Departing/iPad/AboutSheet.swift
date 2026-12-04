@@ -26,7 +26,22 @@ struct AboutSheet: View {
         }
     }
 
+    /// The tallest the sheet can be: the window less a margin, and never more than
+    /// fits comfortably on the smallest iPad
+    private static var maxHeight: CGFloat {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first
+        return min(940, (window?.bounds.height ?? 1000) - 60)
+    }
+
     private var page: some View {
+        // A way out besides the swipe, needed once an iPhone Duo folds with the
+        // sheet still up
+        aboutPage.sheetCloseButton()
+    }
+
+    private var aboutPage: some View {
         AboutView(app: .nowDeparting) {
             AboutRow(title: "How it works", systemImage: "questionmark.circle") {
                 open(.welcome)
@@ -45,14 +60,45 @@ struct AboutSheet: View {
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
                 } action: { _, height in
-                    // Never taller than fits comfortably on the smallest iPad
-                    contentHeight = min(max(height, 400), 940)
+                    // Never taller than the window has room for (iPhone Duo sideways is
+                    // 669 pt tall); past that, the page scrolls
+                    contentHeight = min(max(height, 400), Self.maxHeight)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(width: 540, height: contentHeight)
                 .presentationSizing(.fitted)
         } else {
             page
+        }
+    }
+}
+
+/// An × that closes the sheet or page it's in
+struct SheetCloseButton: View {
+    var size: CGFloat = 32
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: size * 0.45, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: size, height: size)
+                .background(.thinMaterial, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+    }
+}
+
+extension View {
+    /// Puts an × in the top trailing corner, when shown, that closes the sheet this is in
+    func sheetCloseButton(_ shown: Bool = true) -> some View {
+        overlay(alignment: .topTrailing) {
+            if shown { SheetCloseButton().padding(16) }
         }
     }
 }

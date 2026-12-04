@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import Combine
 import MapKit
 
 struct TrainDetailView: View {
@@ -62,11 +63,20 @@ struct TrainDetailView: View {
                 countdownTop
                 onItsWay
                     .padding(.top, 28)
-                HStack(alignment: .bottom, spacing: 16) {
-                    actions
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    otherDirectionCard
-                        .frame(width: 380)
+                // Side by side where there's room; on a narrower screen (iPhone Duo)
+                // the other direction sits above the two buttons
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .bottom, spacing: 16) {
+                        actions
+                            .frame(minWidth: 420, maxWidth: .infinity, alignment: .leading)
+                        otherDirectionCard
+                            .frame(width: 380)
+                    }
+                    VStack(spacing: 12) {
+                        otherDirectionCard
+                        actions
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             } else {
                 HStack(alignment: .top, spacing: 40) {
@@ -127,6 +137,9 @@ struct TrainDetailView: View {
             }
         }
         .onReceive(timer) { now = $0 }
+        // The stop list and the other direction come from the line's trips: take
+        // them from the same copy of the feed as the countdown, as it lands
+        .onReceive(times.$lastUpdated.dropFirst()) { _ in trips.refresh() }
         .sheet(isPresented: $showingAlerts) {
             ServiceAlertsSheet(alerts: serviceAlertsManager.alerts(for: line.id), line: line)
         }
@@ -167,6 +180,10 @@ struct TrainDetailView: View {
         }
     }
 
+    private var heroSize: CGFloat {
+        DashboardWidth.isPad || sizeClass == .compact ? 160 : 112
+    }
+
     /// The station, the direction, and the big countdown with the trains after it
     private var countdownTop: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -204,12 +221,14 @@ struct TrainDetailView: View {
             // The countdown sits close under the station, with room around it
             // rather than filling the screen
             HStack(alignment: .center, spacing: 20) {
-                if let first = times.nextTrains.first, first.isExpress {
+                if let first = upcoming.first, first.isExpress {
                     ExpressDiamond(color: line.bg_color, size: 30)
                 }
                 Text(heroText)
-                    .font(DashboardStyle.bold(160))
-                    .tracking(-4)
+                    // Smaller on iPhone Duo's inside, where "Now" at full size crowds the
+                    // column and "12 min" would shrink to fit anyway
+                    .font(DashboardStyle.bold(heroSize))
+                    .tracking(heroSize * -0.025)
                     .lineLimit(1)
                     .minimumScaleFactor(0.3)
                     .monospacedDigit()
@@ -220,19 +239,10 @@ struct TrainDetailView: View {
             .padding(.bottom, 8)
             .id("hero-\(direction)")
 
-            HStack(spacing: 10) {
-                ForEach(Array(times.nextTrains.dropFirst().prefix(5).enumerated()), id: \.offset) { _, train in
-                    HStack(spacing: 6) {
-                        if train.isExpress {
-                            ExpressDiamond(color: line.bg_color, size: 10)
-                        }
-                        Text(TimeFormatter.formatAdditionalTime(minutes: train.minutes, seconds: train.seconds))
-                            .font(DashboardStyle.bold(22))
-                            .monospacedDigit()
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: 44)
-                    .background(Capsule().fill(DashboardStyle.card))
+            // Up to five of the trains after it, as many as fit across
+            ViewThatFits(in: .horizontal) {
+                ForEach([5, 4, 3, 2, 1], id: \.self) { count in
+                    nextTrains(count)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -246,6 +256,28 @@ struct TrainDetailView: View {
                     .padding(.top, 14)
             }
         }
+    }
+
+    private func nextTrains(_ count: Int) -> some View {
+        // In step with the smaller countdown on iPhone Duo's inside
+        let small = heroSize < 160
+        return HStack(spacing: small ? 8 : 10) {
+            ForEach(Array(upcoming.dropFirst().prefix(count).enumerated()), id: \.offset) { _, train in
+                HStack(spacing: 6) {
+                    if train.isExpress {
+                        ExpressDiamond(color: line.bg_color, size: 10)
+                    }
+                    Text(TimeFormatter.formatAdditionalTime(train.time, currentTime: now))
+                        .font(DashboardStyle.bold(small ? 18 : 22))
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+                .padding(.horizontal, small ? 13 : 16)
+                .frame(height: small ? 36 : 44)
+                .background(Capsule().fill(DashboardStyle.card))
+            }
+        }
+        .fixedSize()
     }
 
     private var actions: some View {
@@ -264,9 +296,16 @@ struct TrainDetailView: View {
         .frame(maxWidth: 640)
     }
 
+    /// The trains still to come, read against the same clock and by the same
+    /// rounding as the stop list and the other direction, so one train never
+    /// shows two different times on this page
+    private var upcoming: [MTAArrival] {
+        times.departures.filter { $0.time > now }.sorted { $0.time < $1.time }
+    }
+
     private var heroText: String {
-        if let first = times.nextTrains.first {
-            return TimeFormatter.formatArrivalTime(minutes: first.minutes, seconds: first.seconds, fullText: true)
+        if let first = upcoming.first {
+            return TimeFormatter.formatArrivalTime(first.time, currentTime: now, fullText: true)
         }
         if times.loading { return " " }
         return times.isOffline ? "Offline" : "No trains"
@@ -520,6 +559,8 @@ struct OnItsWayRow: View {
 /// "‹ Back", the way out of every iPad screen.
 struct BackPill: View {
     var title: String = "Back"
+    /// Just the arrow, where there's no room for the word
+    var arrowOnly = false
     let action: () -> Void
 
     var body: some View {
@@ -527,16 +568,21 @@ struct BackPill: View {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .bold))
-                Text(title)
-                    .font(DashboardStyle.medium(15))
+                if !arrowOnly {
+                    Text(title)
+                        .font(DashboardStyle.medium(15))
+                        .lineLimit(1)
+                }
             }
             .foregroundStyle(.white)
-            .padding(.leading, 12)
-            .padding(.trailing, 16)
+            .padding(.leading, arrowOnly ? 0 : 12)
+            .padding(.trailing, arrowOnly ? 0 : 16)
+            .frame(minWidth: 44)
             .frame(height: 44)
             .background(Capsule().fill(DashboardStyle.fill))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 

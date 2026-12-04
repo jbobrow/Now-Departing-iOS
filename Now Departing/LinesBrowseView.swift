@@ -54,6 +54,7 @@ struct LineSelectionView: View {
     @EnvironmentObject var locationManager: LocationManager
     @State private var selectedLineId: String? = nil
     @State private var showAbout = false
+    @Environment(\.pagedTabHasRail) private var hasRail
     /// Picked on the About page: shown once that sheet has closed.
     @State private var afterAbout: AboutDestination?
     @State private var aboutDestination: AboutDestination?
@@ -120,26 +121,40 @@ struct LineSelectionView: View {
             SignatureButton { showAbout = true }
                 .padding(.top, 24)
                 .padding(.bottom, 32)
+                // iPhone Duo folded: the whole screen. The system puts a toolbar's buttons
+                // in the side strip, under the camera and status items, and keeps them clear
+                // of those as they change
+                .fullScreenCover(isPresented: aboutBinding(inStrip: true), onDismiss: openAfterAbout) {
+                    NavigationStack {
+                        aboutPage
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Group {
+                                        if #available(iOS 26.0, *) {
+                                            Button(role: .close) { showAbout = false }
+                                        } else {
+                                            Button("Close", systemImage: "xmark") { showAbout = false }
+                                        }
+                                    }
+                                    .tint(.primary)
+                                }
+                            }
+                    }
+                    // One color edge to edge, strip included
+                    .presentationBackground {
+                        ZStack {
+                            Color.black
+                            Rectangle().fill(.regularMaterial)
+                        }
+                        .ignoresSafeArea()
+                    }
+                }
         }
         .clearsPagedTabBar()
         .navigationTitle("Lines")   // the back button's label on the pages after
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $showAbout, onDismiss: {
-            aboutDestination = afterAbout
-            afterAbout = nil
-        }) {
-            AboutView(app: .nowDeparting) {
-                AboutRow(title: "How it works", systemImage: "questionmark.circle") {
-                    afterAbout = .onboarding
-                    showAbout = false
-                }
-                if let latest = WhatsNew.latest {
-                    AboutRow(title: "What's new in \(latest.version)", systemImage: "sparkles") {
-                        afterAbout = .whatsNew(latest)
-                        showAbout = false
-                    }
-                }
-            }
+        .sheet(isPresented: aboutBinding(inStrip: false), onDismiss: openAfterAbout) {
+            aboutPage
                 .presentationDetents([.large])
                 .presentationCornerRadius(22)
                 .presentationBackground(.regularMaterial)
@@ -151,6 +166,34 @@ struct LineSelectionView: View {
                 OnboardingView { aboutDestination = nil }
             case .whatsNew(let whatsNew):
                 WhatsNewView(whatsNew: whatsNew) { aboutDestination = nil }
+            }
+        }
+    }
+
+    /// About as a sheet, or on iPhone Duo folded as a full-screen page
+    private func aboutBinding(inStrip: Bool) -> Binding<Bool> {
+        Binding(
+            get: { showAbout && hasRail == inStrip },
+            set: { showAbout = $0 }
+        )
+    }
+
+    private func openAfterAbout() {
+        aboutDestination = afterAbout
+        afterAbout = nil
+    }
+
+    private var aboutPage: some View {
+        AboutView(app: .nowDeparting) {
+            AboutRow(title: "How it works", systemImage: "questionmark.circle") {
+                afterAbout = .onboarding
+                showAbout = false
+            }
+            if let latest = WhatsNew.latest {
+                AboutRow(title: "What's new in \(latest.version)", systemImage: "sparkles") {
+                    afterAbout = .whatsNew(latest)
+                    showAbout = false
+                }
             }
         }
     }
@@ -260,6 +303,7 @@ struct StationSelectionView: View {
         }
         .navigationTitle("Select Station")
         .navigationBarTitleDisplayMode(.large)
+        .pagedTabBackButton()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
@@ -325,6 +369,7 @@ struct TerminalSelectionView: View {
         .clearsPagedTabBar()
         .navigationTitle("Select Direction")
         .navigationBarTitleDisplayMode(.large)
+        .pagedTabBackButton()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
@@ -659,6 +704,7 @@ struct TimesView: View {
             .clearsPagedTabBar()
         }
         .navigationBarTitleDisplayMode(.inline)
+        .pagedTabBackButton()
         .toolbarBackground(Color.black, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {

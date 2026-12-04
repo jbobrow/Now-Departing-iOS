@@ -14,8 +14,13 @@ import CoreLocation
 
 /// The dashboard replaces the tabs on iPad in windows at least 700 pt wide. Narrower
 /// windows (Split View, Slide Over, small Stage Manager windows) keep the tabs.
+/// On iPhone it takes a screen at least 600 pt both ways: iPhone Duo's inner
+/// screen (669 × 951), never its outer one (466 × 678) or a big iPhone turned
+/// sideways (956 × 440).
 enum DashboardWidth {
     static let minimum: CGFloat = 700
+    /// iPhone's minimum, across and down
+    static let phoneMinimum: CGFloat = 600
     /// Extra width needed to come back to the dashboard once a window has dropped
     /// below the minimum, so dragging a window's edge near the line doesn't flicker.
     static let hysteresis: CGFloat = 20
@@ -26,6 +31,14 @@ enum DashboardWidth {
     static func usesDashboard(width: CGFloat, current: Bool) -> Bool {
         guard isPad else { return false }
         return width >= (current ? minimum : minimum + hysteresis)
+    }
+
+    /// Whether a window of `size` shows the dashboard, given whether it does now.
+    /// iPad goes by width alone; iPhone needs room both ways.
+    static func usesDashboard(size: CGSize, current: Bool) -> Bool {
+        if isPad { return usesDashboard(width: size.width, current: current) }
+        let needed = current ? phoneMinimum : phoneMinimum + hysteresis
+        return size.width >= needed && size.height >= needed
     }
 }
 
@@ -62,9 +75,17 @@ enum DashboardLayout: Equatable {
     case portrait
     /// Portrait under 900 pt wide, like an 11-inch iPad: smaller lines and times (D7).
     case compactPortrait
+    /// iPhone Duo's inner screen held upright (669 × 951): favorites, Nearby and
+    /// the line map stacked, like an 11-inch iPad in portrait.
+    case phonePortrait
+    /// iPhone Duo's inner screen turned sideways (951 × 669): favorites across the
+    /// top, then Nearby left of the fold and the line map right of it.
+    case phoneLandscape
 
     init(size: CGSize) {
-        if size.width > size.height {
+        if !DashboardWidth.isPad {
+            self = size.width > size.height ? .phoneLandscape : .phonePortrait
+        } else if size.width > size.height {
             self = .landscape
         } else if size.width < 900 {
             self = .compactPortrait
@@ -73,22 +94,30 @@ enum DashboardLayout: Equatable {
         }
     }
 
-    var isCompact: Bool { self == .compactPortrait }
+    var isCompact: Bool { self != .landscape && self != .portrait }
+    var isPhone: Bool { self == .phonePortrait || self == .phoneLandscape }
+    /// Favorite tiles in view at once beside the add tile; more scroll
+    var tilesInView: CGFloat { self == .phonePortrait ? 2 : 3 }
+    /// Whether the line map takes the column's leftover height
+    var mapFills: Bool { self == .landscape || isPhone }
     var horizontalPadding: CGFloat {
         switch self {
         case .landscape: return 40
         case .portrait: return 36
         case .compactPortrait: return 28
+        case .phonePortrait, .phoneLandscape: return 20
         }
     }
-    var sectionSpacing: CGFloat { isCompact ? 24 : 28 }
+    var topPadding: CGFloat { 20 }
+    var sectionSpacing: CGFloat { isPhone ? 18 : (isCompact ? 24 : 28) }
     /// The countdown on a favorite tile
-    var heroTime: CGFloat { isCompact ? 44 : 52 }
+    var heroTime: CGFloat { isPhone ? 40 : (isCompact ? 44 : 52) }
     var addTileWidth: CGFloat {
         switch self {
         case .landscape: return 132
         case .portrait: return 104
         case .compactPortrait: return 84
+        case .phonePortrait, .phoneLandscape: return 64
         }
     }
 }
@@ -241,6 +270,12 @@ struct PulseRing: View {
 /// Every line in four columns of fixed cells, with the same gap across and down,
 /// so each circle has equal room on all four sides wherever the grid appears:
 /// the Lines card's picker, the welcome, and adding a favorite.
+/// The beat the dashboard's sections refresh on, together, so a train that shows
+/// in two of them reads the same in both.
+enum DashboardRefresh {
+    static let tick = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+}
+
 struct LineGrid<Cell: View>: View {
     var size: CGFloat = 48
     var spacing: CGFloat = 14

@@ -24,7 +24,34 @@ struct AddFavoritePopover: View {
     @State private var now = Date()
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
+    /// iPhone Duo's inner screen: smaller circles, and the steps scroll where the
+    /// screen is too short for them (sideways)
+    private var isPhone: Bool { !DashboardWidth.isPad }
+    private var bulletSize: CGFloat { isPhone ? 52 : 60 }
+
     var body: some View {
+        Group {
+            if isPhone {
+                ScrollView(.vertical, showsIndicators: false) {
+                    steps.padding(20)
+                }
+                .frame(width: 380)
+            } else {
+                steps
+                    .padding(22)
+                    .frame(width: 420)
+                    .frame(minHeight: 520, alignment: .top)
+            }
+        }
+        .background(DashboardStyle.card)
+        .preferredColorScheme(.dark)
+        .onReceive(timer) { now = $0 }
+        .onChange(of: line?.id) { _, id in
+            if let id { trips.load(lineId: id) }
+        }
+    }
+
+    private var steps: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let line, let station {
                 directionStep(line: line, station: station)
@@ -34,15 +61,6 @@ struct AddFavoritePopover: View {
                 lineStep
             }
         }
-        .padding(22)
-        .frame(width: 420)
-        .frame(minHeight: 520, alignment: .top)
-        .background(DashboardStyle.card)
-        .preferredColorScheme(.dark)
-        .onReceive(timer) { now = $0 }
-        .onChange(of: line?.id) { _, id in
-            if let id { trips.load(lineId: id) }
-        }
     }
 
     // MARK: - Step 1: line
@@ -50,11 +68,11 @@ struct AddFavoritePopover: View {
     private var lineStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeader(title: "Choose a line", step: 1, back: nil)
-            LineGrid(size: 60, spacing: 18) { line in
+            LineGrid(size: bulletSize, spacing: isPhone ? 14 : 18) { line in
                 Button {
                     self.line = line
                 } label: {
-                    DashboardLineBullet(line: line, size: 60)
+                    DashboardLineBullet(line: line, size: bulletSize)
                 }
                 .buttonStyle(.plain)
             }

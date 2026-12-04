@@ -48,9 +48,33 @@ struct DashboardDestination: View {
         case .lineMap(let line):
             LineMapView(line: line)
                 .zoomDestination(id: LineMapView.zoomID(line), in: zoomNamespace)
+                .phoneFullScreen()
         case .station(let station):
             StationDetailView(station: station)
+                .phoneFullScreen()
         }
+    }
+}
+
+extension View {
+    /// On iPhone Duo's inner screen the status bar is hidden, so a screen opened from
+    /// the dashboard runs into its top and side too, as the dashboard does. iPad
+    /// keeps its safe area, and so does a screen the fold moved to the tabs, where
+    /// the outer screen's side strip holds the status bar.
+    func phoneFullScreen() -> some View {
+        modifier(PhoneFullScreen())
+    }
+}
+
+private struct PhoneFullScreen: ViewModifier {
+    /// Only the dashboard sets this, so it tells the dashboard's stack from the tabs'
+    @Environment(\.dashboardHome) private var home
+
+    func body(content: Content) -> some View {
+        content.ignoresSafeArea(
+            .container,
+            edges: DashboardWidth.isPad || home == nil ? [] : [.top, .horizontal]
+        )
     }
 }
 
@@ -77,13 +101,15 @@ extension EnvironmentValues {
 /// Back, and once a few screens deep, a way straight home: the stack of screens
 /// opened from one another gets long fast.
 struct BackButtons: View {
+    /// Back as just its arrow, where there's no room for the word
+    var arrowOnly = false
     let back: () -> Void
 
     @Environment(\.dashboardHome) private var home
 
     var body: some View {
         HStack(spacing: 8) {
-            BackPill(action: back)
+            BackPill(arrowOnly: arrowOnly, action: back)
             if let home, home.depth > 1 {
                 Button(action: home.popToDashboard) {
                     Label("Dashboard", systemImage: "square.grid.2x2")
