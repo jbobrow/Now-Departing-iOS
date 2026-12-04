@@ -40,12 +40,9 @@ struct WhatsNew: Identifiable {
     /// Every version with something to show, newest first. A version without
     /// an entry shows nothing.
     static let releases: [WhatsNew] = [
-        // All iPhone Duo, so iPad keeps showing 1.9's. Other iPhones hear of it
-        // in one line.
+        // iPhone Duo and the watch, so iPad keeps showing 1.9's. An iPhone Duo hears
+        // about itself at length; other iPhones get the watch first, then Duo in a line.
         WhatsNew(version: "2.0", items: [
-            Item(icon: "rectangle.split.2x1", title: "Ready for iPhone Duo",
-                 detail: "On iPhone Duo, unfold for your favorites, the stations around you and a map of every line, all on one screen.",
-                 onlyOnPhone: true, notOnDuo: true),
             Item(icon: "rectangle.split.2x1", title: "Made for iPhone Duo",
                  detail: "Unfold for your favorites, the stations around you and a map of every line, all on one screen. Folded, the familiar pages are on the front.",
                  onlyOnDuo: true),
@@ -55,6 +52,12 @@ struct WhatsNew: Identifiable {
             Item(icon: "arrow.left.arrow.right", title: "Fold without losing your place",
                  detail: "A train, station or line you have open stays open when you fold or unfold.",
                  onlyOnDuo: true),
+            Item(icon: "applewatch.watchface", title: "On your watch face",
+                 detail: "New Apple Watch complications in every size show a favorite's next trains. Tap one for all its times.",
+                 onlyOnPhone: true),
+            Item(icon: "rectangle.split.2x1", title: "Ready for iPhone Duo",
+                 detail: "On iPhone Duo, unfold for your favorites, the stations around you and a map of every line, all on one screen.",
+                 onlyOnPhone: true, notOnDuo: true),
         ]),
         WhatsNew(version: "1.9", items: [
             Item(icon: "ipad.landscape", title: "Now on iPad",
