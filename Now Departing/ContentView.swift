@@ -20,6 +20,8 @@ struct ContentView: View {
     /// iPad's dashboard, shown instead of the tabs in wide windows, and the screens
     /// opened from it
     @State private var usesDashboard = false
+    /// Goes up when the tabs take over a screen from the dashboard, so they open on its page
+    @State private var tabsStart = 0
     @State private var dashboardPath = NavigationPath()
     @AppStorage(Onboarding.completedKey) private var hasCompletedOnboarding = false
     @State private var showOnboarding = false
@@ -141,6 +143,7 @@ struct ContentView: View {
             }
         }
         .tint(.blue)
+        .id(tabsStart)
     }
 
     /// Keeps the screen someone has open when the window crosses the width where
@@ -156,6 +159,8 @@ struct ContentView: View {
             favoritesPath = dashboardPath
             selectedTab = 2
             dashboardPath = NavigationPath()
+            // The tabs were built a moment ago, on their first page; start them on this one
+            tabsStart += 1
         }
     }
 

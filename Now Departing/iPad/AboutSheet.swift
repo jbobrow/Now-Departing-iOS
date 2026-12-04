@@ -102,38 +102,3 @@ extension View {
         }
     }
 }
-
-/// A page over the whole of iPhone Duo's outside, one color edge to edge: the
-/// content beside the side strip, and its × in the strip, in line under the
-/// battery and just as big
-struct SideStripPage<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    /// Where the strip's status icon is: its ring is this wide, and ends this far down
-    private static let statusIconSize: CGFloat = 40
-    private static let statusIconBottom: CGFloat = 138
-
-    var body: some View {
-        GeometryReader { proxy in
-            let strip = proxy.safeAreaInsets.trailing
-            HStack(spacing: 0) {
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Color.clear
-                    .frame(width: strip)
-                    .overlay(alignment: .top) {
-                        SheetCloseButton(size: Self.statusIconSize)
-                            .padding(.top, Self.statusIconBottom + 10)
-                    }
-            }
-            .ignoresSafeArea(.container, edges: .trailing)
-        }
-        .background {
-            ZStack {
-                Color.black
-                Rectangle().fill(.regularMaterial)
-            }
-            .ignoresSafeArea()
-        }
-    }
-}

@@ -59,9 +59,22 @@ struct DashboardDestination: View {
 extension View {
     /// On iPhone Duo's inner screen the status bar is hidden, so a screen opened from
     /// the dashboard runs into its top and side too, as the dashboard does. iPad
-    /// keeps its safe area.
+    /// keeps its safe area, and so does a screen the fold moved to the tabs, where
+    /// the outer screen's side strip holds the status bar.
     func phoneFullScreen() -> some View {
-        ignoresSafeArea(.container, edges: DashboardWidth.isPad ? [] : [.top, .horizontal])
+        modifier(PhoneFullScreen())
+    }
+}
+
+private struct PhoneFullScreen: ViewModifier {
+    /// Only the dashboard sets this, so it tells the dashboard's stack from the tabs'
+    @Environment(\.dashboardHome) private var home
+
+    func body(content: Content) -> some View {
+        content.ignoresSafeArea(
+            .container,
+            edges: DashboardWidth.isPad || home == nil ? [] : [.top, .horizontal]
+        )
     }
 }
 

@@ -121,10 +121,33 @@ struct LineSelectionView: View {
             SignatureButton { showAbout = true }
                 .padding(.top, 24)
                 .padding(.bottom, 32)
-                // iPhone Duo folded: the whole screen, with the × in the side strip
-                // by the time and battery
+                // iPhone Duo folded: the whole screen. The system puts a toolbar's buttons
+                // in the side strip, under the camera and status items, and keeps them clear
+                // of those as they change
                 .fullScreenCover(isPresented: aboutBinding(inStrip: true), onDismiss: openAfterAbout) {
-                    SideStripPage { aboutPage }
+                    NavigationStack {
+                        aboutPage
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Group {
+                                        if #available(iOS 26.0, *) {
+                                            Button(role: .close) { showAbout = false }
+                                        } else {
+                                            Button("Close", systemImage: "xmark") { showAbout = false }
+                                        }
+                                    }
+                                    .tint(.primary)
+                                }
+                            }
+                    }
+                    // One color edge to edge, strip included
+                    .presentationBackground {
+                        ZStack {
+                            Color.black
+                            Rectangle().fill(.regularMaterial)
+                        }
+                        .ignoresSafeArea()
+                    }
                 }
         }
         .clearsPagedTabBar()
